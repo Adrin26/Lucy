@@ -112,6 +112,47 @@ def cmd_todo(args: argparse.Namespace) -> None:
     _print_structured(result, args.json)
 
 
+def cmd_agent(args: argparse.Namespace) -> None:
+    from lucy.agents import manual, prebuilt
+    from lucy.tools import ALL_TOOLS
+
+    run = manual.run_agent if args.engine == "manual" else prebuilt.run_agent
+    model = get_chat_model()
+
+    def turn(question: str, history: list[BaseMessage]) -> str:
+        result = run(model, ALL_TOOLS, question, history=history[-MAX_HISTORY:])
+        if args.verbose:
+            print(result.format_trace(), file=sys.stderr)
+        print(result.answer)
+        return result.answer
+
+    if args.prompt:
+        turn(" ".join(args.prompt), [])
+        return
+
+    history: list[BaseMessage] = []
+    print(f"Lucy agent ({get_settings().model}, {args.engine} loop). /reset, /exit.\n")
+    while True:
+        try:
+            user = input("you > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if not user:
+            continue
+        if user in ("/exit", "/quit"):
+            return
+        if user == "/reset":
+            history.clear()
+            print("(history cleared)\n")
+            continue
+        print("lucy > ", end="", flush=True)
+        answer = turn(user, history)
+        print()
+        # Keep only the question and final answer; tool chatter would fill the context.
+        history += [HumanMessage(user), AIMessage(answer)]
+
+
 # ---------- entry point ----------
 
 
@@ -135,6 +176,17 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("-f", "--file", help="read text from a file")
         p.add_argument("--json", action="store_true", help="print raw JSON")
         p.set_defaults(func=func)
+
+    p = sub.add_parser("agent", help="agent with tools (calculator, time, weather, search)")
+    p.add_argument("prompt", nargs="*", help="leave empty for interactive mode")
+    p.add_argument(
+        "--engine",
+        choices=["manual", "prebuilt"],
+        default="manual",
+        help="manual = hand-written loop, prebuilt = LangChain create_agent",
+    )
+    p.add_argument("-v", "--verbose", action="store_true", help="show tool calls and usage")
+    p.set_defaults(func=cmd_agent)
 
     return parser
 

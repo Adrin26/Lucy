@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 1 (LangChain basics) · notes in [docs/learn](docs/learn/)
+**Current phase:** 2 (Tools and the first agent) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -28,7 +28,12 @@ uv run lucy ask "Plan my Saturday: gym, groceries, and 2 hours of study"
 uv run lucy todo "pay the bill tomorrow (urgent), call mum, maybe go jogging"
 uv run lucy summarize --file notes.txt
 uv run lucy ask --raw "hi"   # Phase 0 path, no LangChain
+uv run lucy agent -v "Weather in KL tomorrow? Do I need an umbrella?"
+uv run lucy agent --engine prebuilt -v "What is 15% of RM4,200 times 12?"
+uv run lucy agent            # interactive agent chat
 ```
+
+`-v` shows each tool call, its result, and the model calls, tokens and time.
 
 Add `--json` to `summarize` / `todo` for raw JSON.
 
@@ -50,6 +55,9 @@ src/lucy/
 ├── chains.py         # Phase 1: LCEL chains
 ├── schemas.py        # Phase 1: Pydantic schemas for structured output
 ├── llm/models.py     # Phase 1: chat model factory (provider switch)
+├── tools/            # Phase 2: calculator, clock, weather, web search
+├── agents/manual.py  # Phase 2: hand-written agent loop (ReAct)
+├── agents/prebuilt.py# Phase 2: same agent with LangChain create_agent
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)
 └── prompts/          # versioned prompt files
 tests/                # unit tests (fakes) + live tests (-m live)

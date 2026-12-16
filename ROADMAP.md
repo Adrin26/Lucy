@@ -33,7 +33,7 @@ works at every step.
 
 - [x] Phase 0: Foundations
 - [x] Phase 1: LangChain basics (notes: docs/learn/phase-1-langchain.md)
-- [ ] Phase 2: Tools and the first agent
+- [x] Phase 2: Tools and the first agent (notes: docs/learn/phase-2-tools-and-agents.md)
 - [ ] Phase 3: Memory
 - [ ] Phase 4: RAG
 - [ ] Phase 5: LangGraph workflows

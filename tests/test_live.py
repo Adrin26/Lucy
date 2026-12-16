@@ -41,3 +41,27 @@ def test_todo(model):
     result = build_todo_chain(model).invoke({"text": notes})
     assert isinstance(result, TodoList)
     assert len(result.tasks) >= 2
+
+
+# ---- Phase 2: agents ----
+
+from lucy.agents import manual, prebuilt  # noqa: E402
+from lucy.tools import ALL_TOOLS  # noqa: E402
+
+
+@pytest.mark.parametrize("engine", [manual, prebuilt], ids=["manual", "prebuilt"])
+def test_agent_uses_calculator(model, engine):
+    run = engine.run_agent(model, ALL_TOOLS, "What is 17.5% of 2340?")
+    assert any(c["name"] == "calculator" for c in run.tool_calls)
+    assert "409.5" in run.answer
+
+
+@pytest.mark.parametrize("engine", [manual, prebuilt], ids=["manual", "prebuilt"])
+def test_agent_weather_umbrella(model, engine):
+    run = engine.run_agent(
+        model,
+        ALL_TOOLS,
+        "What's the weather in Kuala Lumpur tomorrow, and should I bring an umbrella?",
+    )
+    assert any(c["name"] == "get_weather_forecast" for c in run.tool_calls)
+    assert not run.stopped_early and run.answer.strip()
