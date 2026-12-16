@@ -1,4 +1,4 @@
-"""Phase 0: one raw call to Claude with the Anthropic SDK, no frameworks.
+"""Phase 0: one raw call to a local LLM (Ollama), no frameworks.
 
 Read this file closely: LangChain (Phase 1) wraps exactly this request/response shape.
 """
@@ -6,18 +6,14 @@ Read this file closely: LangChain (Phase 1) wraps exactly this request/response 
 from dataclasses import dataclass
 from functools import lru_cache
 
-import anthropic
+import ollama
 
 from lucy.config import Settings, get_settings
 from lucy.prompts import load_prompt
 
-# Server-side fallback: if the model declines a request, the API retries it on a
-# suitable fallback model inside the same call.
-FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
-
-class RefusalError(RuntimeError):
-    """The model (and its fallbacks) declined the request."""
+class LLMUnavailableError(RuntimeError):
+    """Ollama is not running, or the model is not installed."""
 
 
 @dataclass(frozen=True)
@@ -26,47 +22,59 @@ class LucyReply:
     model: str
     input_tokens: int
     output_tokens: int
-    stop_reason: str | None
+    stop_reason: str | None  # "stop" = finished, "length" = hit max_tokens
+    seconds: float
 
 
 @lru_cache
-def get_client() -> anthropic.Anthropic:
+def get_client() -> ollama.Client:
     settings = get_settings()
-    key = settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None
-    # api_key=None lets the SDK resolve credentials itself (env var or `ant auth login`).
-    return anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+    return ollama.Client(host=settings.ollama_host, timeout=settings.timeout)
 
 
 def ask(
     prompt: str,
     *,
-    client: anthropic.Anthropic | None = None,
+    client: ollama.Client | None = None,
     settings: Settings | None = None,
 ) -> LucyReply:
     """Send one user message and return Lucy's text reply."""
     settings = settings or get_settings()
     client = client or get_client()
 
-    response = client.beta.messages.create(
-        model=settings.model,
-        max_tokens=settings.max_tokens,
-        system=load_prompt("system"),
-        messages=[{"role": "user", "content": prompt}],
-        output_config={"effort": settings.effort},
-        betas=[FALLBACK_BETA],
-        fallbacks="default",
-    )
+    # A chat is a list of messages. The model keeps no memory between calls:
+    # to "remember", you send the whole list again (Phase 3).
+    messages = [
+        {"role": "system", "content": load_prompt("system")},
+        {"role": "user", "content": prompt},
+    ]
 
-    # Always check why the model stopped before reading the content.
-    if response.stop_reason == "refusal":
-        raise RefusalError("The model declined this request.")
+    try:
+        response = client.chat(
+            model=settings.model,
+            messages=messages,
+            options={
+                "temperature": settings.temperature,
+                "num_predict": settings.max_tokens,
+                "num_ctx": settings.context_window,
+            },
+        )
+    except ConnectionError as e:
+        raise LLMUnavailableError(
+            f"Cannot reach Ollama at {settings.ollama_host}. Start it with `ollama serve`."
+        ) from e
+    except ollama.ResponseError as e:
+        if e.status_code == 404:
+            raise LLMUnavailableError(
+                f"Model '{settings.model}' is not installed. Run `ollama pull {settings.model}`."
+            ) from e
+        raise
 
-    # content is a list of blocks (thinking, text, ...). Keep only the text blocks.
-    text = "".join(block.text for block in response.content if block.type == "text")
     return LucyReply(
-        text=text,
-        model=response.model,
-        input_tokens=response.usage.input_tokens,
-        output_tokens=response.usage.output_tokens,
-        stop_reason=response.stop_reason,
+        text=response.message.content or "",
+        model=response.model or settings.model,
+        input_tokens=response.prompt_eval_count or 0,
+        output_tokens=response.eval_count or 0,
+        stop_reason=response.done_reason,
+        seconds=(response.total_duration or 0) / 1e9,  # Ollama reports nanoseconds
     )

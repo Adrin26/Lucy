@@ -10,9 +10,11 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
    ```powershell
    uv sync
    ```
-2. Sign in to the Claude API (one of these):
-   - Recommended: run `ant auth login` (browser sign-in to the Claude Console; no key to manage).
-   - Or: copy `.env.example` to `.env` and set `ANTHROPIC_API_KEY`.
+2. Make sure Ollama is running and the model is installed:
+   ```powershell
+   ollama pull llama3.2
+   ```
+   To change model or settings, copy `.env.example` to `.env` and edit it.
 3. Turn on the git hooks:
    ```powershell
    uv run pre-commit install
@@ -24,7 +26,7 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
 uv run lucy "Plan my Saturday: gym, groceries, and 2 hours of study"
 ```
 
-Add `-v` to see the model and token usage.
+Add `-v` to see the model, token counts and time.
 
 ## Develop
 
@@ -40,7 +42,7 @@ uv run ruff format .
 src/lucy/
 ├── cli.py            # command-line entry point
 ├── config.py         # typed settings (.env)
-├── llm/client.py     # Phase 0: raw Claude API call
+├── llm/client.py     # Phase 0: raw local LLM call (Ollama)
 └── prompts/system.md # Lucy's persona (versioned prompt)
 tests/                # unit tests (no network)
 docs/decisions/       # why each choice was made

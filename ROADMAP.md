@@ -49,9 +49,9 @@ works at every step.
 
 ## Phase 0: Foundations (1–3 days)
 **Goal:** a clean project you will not need to rebuild later.
-- **Learn:** how an LLM call works (messages, roles, tokens, effort/thinking), API keys, cost.
+- **Learn:** how an LLM call works (messages, roles, tokens, temperature, context window), local vs hosted models.
 - **Build:** Python 3.12+, `uv`, Git, `.env` + `pydantic-settings`, `ruff`, `pytest`, `pre-commit`.
-- **Lucy feature:** one raw call with the provider SDK (no LangChain), so you see what LangChain hides later.
+- **Lucy feature:** one raw call to the local model (`llama3.2` via the `ollama` package, no LangChain), so you see what LangChain hides later.
 - **Done when:** `uv run lucy "hello"` prints a reply, tests pass, and no secrets are in Git.
 
 ## Phase 1: LangChain basics: a chatbot (3–5 days)

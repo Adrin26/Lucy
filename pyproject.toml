@@ -5,7 +5,7 @@ description = "Lucy: an agentic AI personal assistant (learning project)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=1.0",
+    "ollama>=0.6.5",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
 ]
