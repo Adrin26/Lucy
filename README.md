@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 0 (Foundations)
+**Current phase:** 1 (LangChain basics) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -23,15 +23,20 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
 ## Use
 
 ```powershell
-uv run lucy "Plan my Saturday: gym, groceries, and 2 hours of study"
+uv run lucy chat
+uv run lucy ask "Plan my Saturday: gym, groceries, and 2 hours of study"
+uv run lucy todo "pay the bill tomorrow (urgent), call mum, maybe go jogging"
+uv run lucy summarize --file notes.txt
+uv run lucy ask --raw "hi"   # Phase 0 path, no LangChain
 ```
 
-Add `-v` to see the model, token counts and time.
+Add `--json` to `summarize` / `todo` for raw JSON.
 
 ## Develop
 
 ```powershell
-uv run pytest
+uv run pytest              # unit tests, no model needed
+uv run pytest -m live      # live tests against Ollama
 uv run ruff check .
 uv run ruff format .
 ```
@@ -40,10 +45,14 @@ uv run ruff format .
 
 ```
 src/lucy/
-├── cli.py            # command-line entry point
+├── cli.py            # commands: chat, ask, summarize, todo
 ├── config.py         # typed settings (.env)
-├── llm/client.py     # Phase 0: raw local LLM call (Ollama)
-└── prompts/system.md # Lucy's persona (versioned prompt)
-tests/                # unit tests (no network)
+├── chains.py         # Phase 1: LCEL chains
+├── schemas.py        # Phase 1: Pydantic schemas for structured output
+├── llm/models.py     # Phase 1: chat model factory (provider switch)
+├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)
+└── prompts/          # versioned prompt files
+tests/                # unit tests (fakes) + live tests (-m live)
+docs/learn/           # what each phase teaches
 docs/decisions/       # why each choice was made
 ```

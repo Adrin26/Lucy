@@ -31,8 +31,8 @@ works at every step.
 
 ## Progress tracker
 
-- [ ] Phase 0: Foundations
-- [ ] Phase 1: LangChain basics
+- [x] Phase 0: Foundations
+- [x] Phase 1: LangChain basics (notes: docs/learn/phase-1-langchain.md)
 - [ ] Phase 2: Tools and the first agent
 - [ ] Phase 3: Memory
 - [ ] Phase 4: RAG

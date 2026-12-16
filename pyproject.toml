@@ -5,6 +5,8 @@ description = "Lucy: an agentic AI personal assistant (learning project)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "langchain-core>=1.9.5",
+    "langchain-ollama>=1.2.0",
     "ollama>=0.6.5",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
@@ -36,3 +38,6 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Live tests call the real local model. Run them with: uv run pytest -m live
+markers = ["live: needs a running Ollama server and the configured model"]
+addopts = "-m 'not live'"

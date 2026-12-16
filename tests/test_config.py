@@ -10,6 +10,7 @@ def test_defaults(monkeypatch):
     s = Settings(_env_file=None)
     assert s.model == "llama3.2:latest"
     assert s.ollama_host == "http://localhost:11434"
+    assert s.provider == "ollama"
 
 
 def test_env_override(monkeypatch):

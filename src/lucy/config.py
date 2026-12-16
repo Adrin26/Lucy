@@ -1,6 +1,7 @@
 """Typed settings, loaded from environment variables and the .env file."""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -9,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="LUCY_", extra="ignore")
 
+    # Which backend builds the chat model (see lucy/llm/models.py).
+    provider: Literal["ollama"] = "ollama"
     # Local model served by Ollama. Must appear in `ollama list`.
     model: str = "llama3.2:latest"
     ollama_host: str = "http://localhost:11434"
