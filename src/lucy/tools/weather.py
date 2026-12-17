@@ -33,17 +33,32 @@ _CODES = {
 }
 
 
+# Short names people use that the geocoder does not know.
+_ALIASES = {
+    "kl": "Kuala Lumpur",
+    "jb": "Johor Bahru",
+    "pj": "Petaling Jaya",
+    "kk": "Kota Kinabalu",
+    "kb": "Kota Bharu",
+    "kt": "Kuala Terengganu",
+}
+
+
 def _client() -> httpx.Client:
     # A function so tests can replace it with a fake transport.
     return httpx.Client(timeout=TIMEOUT)
 
 
 def fetch_forecast(city: str, days: int) -> str:
+    city = _ALIASES.get(city.strip().lower(), city)
     with _client() as http:
         geo = http.get(GEOCODE_URL, params={"name": city, "count": 1}).raise_for_status()
         results = geo.json().get("results")
         if not results:
-            return f"Error: no place called '{city}' was found."
+            return (
+                f"Error: no place called '{city}' was found. Retry with the full city name, "
+                "not an abbreviation (e.g. 'Kuala Lumpur', not 'KL')."
+            )
         place = results[0]
 
         fc = http.get(

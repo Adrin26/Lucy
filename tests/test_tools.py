@@ -68,6 +68,28 @@ def test_weather_formats_forecast(monkeypatch):
     assert "2026-12-17: rain" in out and "rain chance 90%" in out
 
 
+def test_weather_expands_abbreviation(monkeypatch):
+    asked = []
+    place = [{"name": "Kuala Lumpur", "country": "Malaysia", "latitude": 3.1, "longitude": 101.7}]
+    fake = fake_weather_client(place)
+
+    def spy():
+        client = fake()
+        original = client.get
+
+        def get(url, params=None):
+            if "name" in (params or {}):
+                asked.append(params["name"])
+            return original(url, params=params)
+
+        client.get = get
+        return client
+
+    monkeypatch.setattr(weather_mod, "_client", spy)
+    get_weather_forecast.invoke({"city": "KL"})
+    assert asked == ["Kuala Lumpur"]
+
+
 def test_weather_unknown_city(monkeypatch):
     monkeypatch.setattr(weather_mod, "_client", fake_weather_client(None))
     assert get_weather_forecast.invoke({"city": "Atlantis"}).startswith("Error")

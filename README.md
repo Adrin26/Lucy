@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 2 (Tools and the first agent) · notes in [docs/learn](docs/learn/)
+**Current phase:** 3 (Memory) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -12,7 +12,7 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
    ```
 2. Make sure Ollama is running and the model is installed:
    ```powershell
-   ollama pull llama3.2
+   ollama pull qwen2.5:7b
    ```
    To change model or settings, copy `.env.example` to `.env` and edit it.
 3. Turn on the git hooks:
@@ -21,6 +21,20 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
    ```
 
 ## Use
+
+Main command (tools + memory):
+
+```powershell
+uv run lucy assistant                  # interactive; /new, /thread NAME, /memory, /exit
+uv run lucy assistant -v "Remember that I prefer meetings after 10am"
+uv run lucy assistant -t work "When should I meet my manager tomorrow?"
+uv run lucy memory list                # what Lucy remembers (also: add, forget ID, clear)
+uv run lucy threads list               # saved conversations (also: show NAME, delete NAME)
+```
+
+Conversations and memories are saved in `data/lucy.sqlite` (git-ignored).
+
+Earlier phases (kept for learning):
 
 ```powershell
 uv run lucy chat
@@ -58,6 +72,8 @@ src/lucy/
 ├── tools/            # Phase 2: calculator, clock, weather, web search
 ├── agents/manual.py  # Phase 2: hand-written agent loop (ReAct)
 ├── agents/prebuilt.py# Phase 2: same agent with LangChain create_agent
+├── agents/assistant.py # Phase 3: agent + memory (main assistant)
+├── memory/           # Phase 3: SQLite checkpointer + store, facts, memory tools
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)
 └── prompts/          # versioned prompt files
 tests/                # unit tests (fakes) + live tests (-m live)

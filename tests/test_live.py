@@ -65,3 +65,22 @@ def test_agent_weather_umbrella(model, engine):
     )
     assert any(c["name"] == "get_weather_forecast" for c in run.tool_calls)
     assert not run.stopped_early and run.answer.strip()
+
+
+# ---- Phase 3: memory ----
+
+
+def test_memory_survives_restart(tmp_path):
+    from lucy.agents.assistant import ask, build_assistant
+    from lucy.memory import long_term
+    from lucy.memory.storage import open_memory
+    from lucy.tools import ALL_TOOLS
+
+    settings = Settings(data_dir=tmp_path, temperature=0)
+    with open_memory(settings) as memory:
+        agent = build_assistant(get_chat_model(settings), ALL_TOOLS, memory, settings)
+        ask(agent, "Please remember: I prefer meetings after 10am.", thread_id="a", user_id="me")
+
+    with open_memory(settings) as memory:
+        facts = long_term.list_facts(memory.store, "me")
+        assert any("10" in f.text for f in facts), facts

@@ -153,6 +153,103 @@ def cmd_agent(args: argparse.Namespace) -> None:
         history += [HumanMessage(user), AIMessage(answer)]
 
 
+def cmd_assistant(args: argparse.Namespace) -> None:
+    from lucy.agents.assistant import ask, build_assistant
+    from lucy.memory import long_term
+    from lucy.memory.storage import open_memory
+    from lucy.tools import ALL_TOOLS
+
+    settings = get_settings()
+    with open_memory(settings) as memory:
+        agent = build_assistant(get_chat_model(), ALL_TOOLS, memory, settings)
+        thread = args.thread
+
+        def turn(question: str) -> None:
+            result = ask(agent, question, thread_id=thread, user_id=settings.user_id)
+            if args.verbose:
+                print(result.format_trace(), file=sys.stderr)
+            print(result.answer)
+
+        if args.prompt:
+            turn(" ".join(args.prompt))
+            return
+
+        print(
+            f"Lucy ({settings.model}) · thread '{thread}'\n"
+            "Commands: /new, /thread NAME, /memory, /exit\n"
+        )
+        while True:
+            try:
+                user = input(f"[{thread}] you > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return
+            if not user:
+                continue
+            if user in ("/exit", "/quit"):
+                return
+            if user == "/new":
+                thread = f"chat-{len(list_threads_safe(memory)) + 1}"
+                print(f"(new thread '{thread}')\n")
+                continue
+            if user.startswith("/thread "):
+                thread = user.split(maxsplit=1)[1]
+                print(f"(switched to thread '{thread}')\n")
+                continue
+            if user == "/memory":
+                facts = long_term.list_facts(memory.store, settings.user_id)
+                print(long_term.format_facts(facts), "\n")
+                continue
+            print("lucy > ", end="", flush=True)
+            turn(user)
+            print()
+
+
+def list_threads_safe(memory) -> list[str]:
+    from lucy.memory.storage import list_threads
+
+    return list_threads(memory.checkpointer)
+
+
+def cmd_memory(args: argparse.Namespace) -> None:
+    from lucy.memory import long_term
+    from lucy.memory.storage import open_memory
+
+    settings = get_settings()
+    with open_memory(settings) as memory:
+        store, uid = memory.store, settings.user_id
+        if args.action == "list":
+            print(long_term.format_facts(long_term.list_facts(store, uid)))
+        elif args.action == "add":
+            text = " ".join(args.value)
+            if reason := long_term.check_fact(text):
+                raise SystemExit(f"Not saved: {reason}.")
+            print(f"Saved [{long_term.add_fact(store, uid, text).id}]")
+        elif args.action == "forget":
+            ok = long_term.delete_fact(store, uid, " ".join(args.value))
+            print("Forgotten." if ok else "No memory with that id.")
+        elif args.action == "clear":
+            print(f"Deleted {long_term.clear_facts(store, uid)} memories.")
+
+
+def cmd_threads(args: argparse.Namespace) -> None:
+    from lucy.memory.storage import list_threads, open_memory
+
+    with open_memory() as memory:
+        if args.action == "list":
+            print("\n".join(list_threads(memory.checkpointer)) or "(no threads yet)")
+        elif args.action == "show":
+            from lucy.agents.assistant import build_assistant, thread_messages
+
+            agent = build_assistant(get_chat_model(), [], memory)
+            for m in thread_messages(agent, args.name):
+                if m.type in ("human", "ai") and m.content:
+                    print(f"{'you ' if m.type == 'human' else 'lucy'} > {m.content}\n")
+        elif args.action == "delete":
+            memory.checkpointer.delete_thread(args.name)
+            print(f"Deleted thread '{args.name}'.")
+
+
 # ---------- entry point ----------
 
 
@@ -187,6 +284,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("-v", "--verbose", action="store_true", help="show tool calls and usage")
     p.set_defaults(func=cmd_agent)
+
+    p = sub.add_parser("assistant", help="Lucy with tools and memory (main command)")
+    p.add_argument("prompt", nargs="*", help="leave empty for interactive mode")
+    p.add_argument("-t", "--thread", default="main", help="conversation name (default: main)")
+    p.add_argument("-v", "--verbose", action="store_true", help="show tool calls and usage")
+    p.set_defaults(func=cmd_assistant)
+
+    p = sub.add_parser("memory", help="see or edit what Lucy remembers about you")
+    p.add_argument("action", choices=["list", "add", "forget", "clear"])
+    p.add_argument("value", nargs="*", help="fact text (add) or id (forget)")
+    p.set_defaults(func=cmd_memory)
+
+    p = sub.add_parser("threads", help="list, show or delete saved conversations")
+    p.add_argument("action", choices=["list", "show", "delete"])
+    p.add_argument("name", nargs="?", default="main")
+    p.set_defaults(func=cmd_threads)
 
     return parser
 
