@@ -84,3 +84,45 @@ def test_memory_survives_restart(tmp_path):
     with open_memory(settings) as memory:
         facts = long_term.list_facts(memory.store, "me")
         assert any("10" in f.text for f in facts), facts
+
+
+# ---- Phase 4: knowledge base (real nomic-embed-text embeddings) ----
+
+
+@pytest.fixture(scope="module")
+def kb_settings(tmp_path_factory):
+    return Settings(data_dir=tmp_path_factory.mktemp("kb"), temperature=0)
+
+
+def test_knowledge_retrieval_gate(kb_settings):
+    from pathlib import Path
+
+    from lucy.knowledge.index import open_knowledge
+
+    examples = Path(__file__).parent.parent / "examples" / "knowledge"
+    with open_knowledge(kb_settings) as kb:
+        kb.ingest(examples)
+        top = kb.search("When is my next car service due?")[0]
+        assert top.document.metadata["source"].endswith("car.md")
+        assert kb.search("WXY 1234")[0].document.metadata["source"].endswith("car.md")
+        for unrelated in ["Who won the 2022 World Cup?", "What is my favourite colour?"]:
+            assert kb.search(unrelated) == [], unrelated
+
+
+def test_assistant_answers_from_notes(kb_settings):
+    from lucy.agents.assistant import ask, build_assistant
+    from lucy.knowledge.index import open_knowledge
+    from lucy.knowledge.tool import make_knowledge_tool
+    from lucy.memory.storage import open_memory
+    from lucy.tools import ALL_TOOLS
+
+    with open_memory(kb_settings) as memory, open_knowledge(kb_settings) as kb:
+        tools = [*ALL_TOOLS, make_knowledge_tool(kb)]
+        agent = build_assistant(get_chat_model(kb_settings), tools, memory, kb_settings, kb=kb)
+        run = ask(
+            agent,
+            "Until when is my aircond compressor under warranty?",
+            thread_id="t",
+            user_id="me",
+        )
+        assert "2030" in run.answer

@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from lucy.chains import build_chat_chain, build_summarize_chain, build_todo_chain
 from lucy.config import get_settings
+from lucy.knowledge.index import KnowledgeBaseBusyError
 from lucy.llm.models import get_chat_model
 from lucy.schemas import Summary, TodoList
 
@@ -155,13 +156,16 @@ def cmd_agent(args: argparse.Namespace) -> None:
 
 def cmd_assistant(args: argparse.Namespace) -> None:
     from lucy.agents.assistant import ask, build_assistant
+    from lucy.knowledge.index import open_knowledge
+    from lucy.knowledge.tool import make_knowledge_tool
     from lucy.memory import long_term
     from lucy.memory.storage import open_memory
     from lucy.tools import ALL_TOOLS
 
     settings = get_settings()
-    with open_memory(settings) as memory:
-        agent = build_assistant(get_chat_model(), ALL_TOOLS, memory, settings)
+    with open_memory(settings) as memory, open_knowledge(settings) as kb:
+        tools = [*ALL_TOOLS, make_knowledge_tool(kb)]
+        agent = build_assistant(get_chat_model(), tools, memory, settings, kb=kb)
         thread = args.thread
 
         def turn(question: str) -> None:
@@ -250,6 +254,50 @@ def cmd_threads(args: argparse.Namespace) -> None:
             print(f"Deleted thread '{args.name}'.")
 
 
+def cmd_kb(args: argparse.Namespace) -> None:
+    from lucy.knowledge.chunking import cite
+    from lucy.knowledge.index import open_knowledge
+
+    with open_knowledge() as kb:
+        if args.action == "ingest":
+            if not args.value:
+                raise SystemExit("Give a file or folder: lucy kb ingest PATH")
+            path = Path(" ".join(args.value))
+            if not path.exists():
+                raise SystemExit(f"Not found: {path}")
+            print(f"Ingesting {path} ...")
+            r = kb.ingest(path)
+            for label, items in [
+                ("added", r.added),
+                ("updated", r.updated),
+                ("removed", r.removed),
+            ]:
+                for s in items:
+                    print(f"  {label:8} {s}")
+            print(
+                f"{len(r.added)} added, {len(r.updated)} updated, {len(r.removed)} removed, "
+                f"{len(r.unchanged)} unchanged · {r.chunks} new chunks"
+            )
+        elif args.action == "search":
+            query = " ".join(args.value)
+            hits = kb.search(query)
+            if not hits:
+                print("No relevant chunks (below LUCY_MIN_SCORE and no keyword match).")
+            for n, h in enumerate(hits, 1):
+                sim = f"{h.similarity:.3f}" if h.similarity is not None else "  -  "
+                kw = f"{h.keyword:.2f}" if h.keyword is not None else " - "
+                text = " ".join(h.document.page_content.split())[:160]
+                print(f"{n}. sim={sim} bm25={kw}  {cite(h.document.metadata)}\n   {text}\n")
+        elif args.action == "stats":
+            s = kb.stats()
+            print(f"{s['files']} files, {s['chunks']} chunks")
+            for source in sorted(kb.indexed_files()):
+                print(f"  {source}")
+        elif args.action == "clear":
+            kb.clear()
+            print("Knowledge base cleared.")
+
+
 # ---------- entry point ----------
 
 
@@ -301,6 +349,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("name", nargs="?", default="main")
     p.set_defaults(func=cmd_threads)
 
+    p = sub.add_parser("kb", help="knowledge base: ingest, search, stats, clear")
+    p.add_argument("action", choices=["ingest", "search", "stats", "clear"])
+    p.add_argument("value", nargs="*", help="path (ingest) or query (search)")
+    p.set_defaults(func=cmd_kb)
+
     return parser
 
 
@@ -323,9 +376,16 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except ollama.ResponseError as e:
         if e.status_code == 404:
-            print(f"Model '{model}' is not installed. Run `ollama pull {model}`.", file=sys.stderr)
+            print(
+                f"Ollama: {e.error}. Install it with `ollama pull <model>` "
+                f"(chat model: {model}, embedding model: {get_settings().embed_model}).",
+                file=sys.stderr,
+            )
         else:
             print(f"Ollama error {e.status_code}: {e.error}", file=sys.stderr)
+        return 1
+    except KnowledgeBaseBusyError as e:
+        print(e, file=sys.stderr)
         return 1
     except (OutputParserException, ValueError) as e:
         # Small models sometimes return JSON that does not match the schema.

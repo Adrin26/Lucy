@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 3 (Memory) · notes in [docs/learn](docs/learn/)
+**Current phase:** 4 (RAG: answers from your notes) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -13,6 +13,7 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
 2. Make sure Ollama is running and the model is installed:
    ```powershell
    ollama pull qwen2.5:7b
+   ollama pull nomic-embed-text
    ```
    To change model or settings, copy `.env.example` to `.env` and edit it.
 3. Turn on the git hooks:
@@ -32,7 +33,19 @@ uv run lucy memory list                # what Lucy remembers (also: add, forget 
 uv run lucy threads list               # saved conversations (also: show NAME, delete NAME)
 ```
 
-Conversations and memories are saved in `data/lucy.sqlite` (git-ignored).
+Knowledge base (your notes and PDFs):
+
+```powershell
+uv run lucy kb ingest examples/knowledge   # sample notes; or a folder of your own
+uv run lucy kb search "car service"        # see what retrieval finds, with scores
+uv run lucy kb stats                       # also: clear
+uv run lucy assistant "When is my next car service due?"
+```
+
+Put your own notes in `knowledge/` (git-ignored) or ingest any folder. Close
+`lucy assistant` before running `lucy kb ingest` (one process at a time).
+
+Conversations, memories and the vector index are saved in `data/` (git-ignored).
 
 Earlier phases (kept for learning):
 
@@ -74,9 +87,11 @@ src/lucy/
 ├── agents/prebuilt.py# Phase 2: same agent with LangChain create_agent
 ├── agents/assistant.py # Phase 3: agent + memory (main assistant)
 ├── memory/           # Phase 3: SQLite checkpointer + store, facts, memory tools
+├── knowledge/        # Phase 4: loaders, chunking, embeddings, Qdrant index, hybrid search
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)
 └── prompts/          # versioned prompt files
 tests/                # unit tests (fakes) + live tests (-m live)
+examples/knowledge/   # fictional sample notes + PDF for trying RAG
 docs/learn/           # what each phase teaches
 docs/decisions/       # why each choice was made
 ```

@@ -35,7 +35,7 @@ works at every step.
 - [x] Phase 1: LangChain basics (notes: docs/learn/phase-1-langchain.md)
 - [x] Phase 2: Tools and the first agent (notes: docs/learn/phase-2-tools-and-agents.md)
 - [x] Phase 3: Memory (notes: docs/learn/phase-3-memory.md)
-- [ ] Phase 4: RAG
+- [x] Phase 4: RAG (notes: docs/learn/phase-4-rag.md)
 - [ ] Phase 5: LangGraph workflows
 - [ ] Phase 6: APIs and MCP integrations
 - [ ] Phase 7: Multi-agent

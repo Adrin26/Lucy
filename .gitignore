@@ -13,8 +13,9 @@ dist/
 build/
 *.egg-info/
 
-# Local data
+# Local data (conversations, memories, vector index) and your own notes
 data/
+/knowledge/
 *.sqlite
 *.db
 

@@ -36,6 +36,28 @@ class Settings(BaseSettings):
     # ...and keep this many recent messages word for word.
     keep_recent_messages: int = Field(default=10, gt=0)
 
+    # ---- Phase 4: knowledge (RAG) ----
+    # Ollama embedding model. nomic-embed-text: small, fast, 8k-token input.
+    embed_model: str = "nomic-embed-text"
+    # nomic-embed-text was trained with these task prefixes; they improve search.
+    embed_query_prefix: str = "search_query: "
+    embed_document_prefix: str = "search_document: "
+    # Chunk size in characters (~4 characters per token) and overlap between chunks.
+    chunk_size: int = Field(default=800, gt=100)
+    chunk_overlap: int = Field(default=120, ge=0)
+    # How many chunks to give the model per search.
+    retrieve_k: int = Field(default=4, gt=0)
+    # Cosine similarity below this = "not relevant". Measured for nomic-embed-text:
+    # relevant questions 0.61-0.82, unrelated 0.50-0.58 (docs/learn/phase-4-rag.md).
+    min_score: float = Field(default=0.60, ge=0.0, le=1.0)
+    # Search the notes for every user message in code, before the model runs
+    # (the model can still call search_knowledge for more).
+    auto_retrieve: bool = True
+
+    @property
+    def qdrant_path(self) -> Path:
+        return self.data_dir / "qdrant"
+
     @property
     def db_path(self) -> Path:
         return self.data_dir / "lucy.sqlite"

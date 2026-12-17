@@ -86,6 +86,10 @@ def test_system_prompt_lists_facts_with_ids():
     prompt = build_system_prompt(long_term.list_facts(store, "u1"))
     assert f"[{fact.id}] Prefers meetings after 10am" in prompt
     assert "(nothing yet)" in build_system_prompt([])
+    # automatic retrieval: notes found / nothing found / turned off
+    assert "car.md" in build_system_prompt([], notes="[1] (source: car.md) ...")
+    assert "nothing relevant was found" in build_system_prompt([], notes="")
+    assert "knowledge base was searched" not in build_system_prompt([], notes=None)
 
 
 def test_this_turn_returns_messages_after_last_question():
