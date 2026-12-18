@@ -36,7 +36,7 @@ works at every step.
 - [x] Phase 2: Tools and the first agent (notes: docs/learn/phase-2-tools-and-agents.md)
 - [x] Phase 3: Memory (notes: docs/learn/phase-3-memory.md)
 - [x] Phase 4: RAG (notes: docs/learn/phase-4-rag.md)
-- [ ] Phase 5: LangGraph workflows
+- [x] Phase 5: LangGraph workflows (notes: docs/learn/phase-5-langgraph.md)
 - [ ] Phase 6: APIs and MCP integrations
 - [ ] Phase 7: Multi-agent
 - [ ] Phase 8: Evaluation and observability
@@ -86,6 +86,7 @@ works at every step.
 **Goal:** move from "an agent" to "an agentic system".
 - **Learn:** graphs (nodes, edges, conditional routing), typed state, checkpoints, **human-in-the-loop** (interrupt/approve), retries, time travel.
 - **Build:** Lucy as a graph: `router → (chat | research | task | knowledge) → respond`.
+  *Built:* `router → general | notes | plan → check → approve → execute → respond`, with a local task list as the first side-effect feature.
 - **Lucy feature:** every side-effect action (send email, create event) **stops for your approval**.
 - **Done when:** you can draw the graph, resume a paused run, and approve or reject an action.
 

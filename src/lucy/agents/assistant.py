@@ -35,11 +35,19 @@ from lucy.memory.tools import MEMORY_TOOLS, LucyContext
 from lucy.prompts import load_prompt
 
 
-def build_system_prompt(facts: list[long_term.Fact], notes: str | None = None) -> str:
+def build_system_prompt(
+    facts: list[long_term.Fact], notes: str | None = None, task_list: str | None = None
+) -> str:
     prompt = (
         f"{load_prompt('agent')}\n\n{load_prompt('memory')}\n\n{load_prompt('knowledge')}\n\n"
         f"What you know about the user:\n{long_term.format_facts(facts)}"
     )
+    if task_list is not None:
+        prompt += (
+            "\n\nThe user's current task list (live from the database; it is the truth, "
+            "even if earlier messages said otherwise. Changes to tasks are made in a "
+            f"separate approval step, not by you):\n{task_list}"
+        )
     if notes is None:  # automatic retrieval is off
         return prompt
     if notes:
@@ -66,8 +74,9 @@ def _latest_question(messages: list[BaseMessage]) -> str:
     return ""
 
 
-def make_prompt_middleware(kb: KnowledgeBase | None = None):
-    """Build the system prompt for every model call: memories + auto-retrieved notes."""
+def make_prompt_middleware(kb: KnowledgeBase | None = None, tasks=None):
+    """Build the system prompt for every model call: memories, auto-retrieved notes,
+    and (Phase 5) the live task list."""
     cache: dict[str, str] = {}  # one search per question, not per model call
 
     @dynamic_prompt
@@ -80,7 +89,12 @@ def make_prompt_middleware(kb: KnowledgeBase | None = None):
             if question not in cache:
                 cache[question] = format_hits(kb.search(question)) if question else ""
             notes = cache[question]
-        return build_system_prompt(facts, notes)
+        task_list = None
+        if tasks is not None:
+            from lucy.tasks.store import format_tasks
+
+            task_list = format_tasks(tasks.list_tasks())
+        return build_system_prompt(facts, notes, task_list)
 
     return lucy_prompt
 

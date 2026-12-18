@@ -5,6 +5,7 @@ description = "Lucy: an agentic AI personal assistant (learning project)"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "dateparser>=1.5.1",
     "ddgs>=9.16.1",
     "httpx>=0.29.0",
     "langchain>=1.7.0",

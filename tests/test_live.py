@@ -126,3 +126,55 @@ def test_assistant_answers_from_notes(kb_settings):
             user_id="me",
         )
         assert "2030" in run.answer
+
+
+# ---------- Phase 5: graph ----------
+
+ROUTING_CASES = [
+    ("Remind me to call mum on Sunday", "action"),
+    ("Add renew road tax, due 1 March", "action"),
+    ("I finished the slides, tick that task off", "action"),
+    ("What's on my task list?", "general"),
+    ("When is my next car service due?", "notes"),
+    ("What food did I plan to eat in Penang?", "notes"),
+    ("Will it rain in KL tomorrow?", "general"),
+    ("What is 15% of 240?", "general"),
+    ("Hi Lucy!", "general"),
+]
+
+
+def test_router_examples():
+    from langchain_core.messages import HumanMessage
+
+    from lucy.graph.router import Route, route_message
+
+    router = get_chat_model(Settings(temperature=0)).with_structured_output(Route)
+
+    wrong = [
+        (q, want, got)
+        for q, want in ROUTING_CASES
+        if (got := route_message(router, [HumanMessage(q)])) != want
+    ]
+    assert not wrong, wrong
+
+
+def test_graph_create_task_flow(kb_settings):
+    from lucy.cli import open_lucy
+    from lucy.graph.run import resume, send
+
+    with open_lucy(kb_settings) as lucy:
+        turn = send(
+            lucy.graph,
+            "Add a task to renew road tax, due 1 March 2027, and remind me a week before",
+            thread_id="tasks",
+            user_id="me",
+        )
+        assert turn.approval, turn.answer
+        [line] = turn.approval["actions"]
+        assert "road tax" in line.lower() and "01 Mar 2027" in line and "22 Feb 2027" in line
+        assert lucy.tasks.list_tasks() == []
+
+        done = resume(lucy.graph, {"decision": "approve"}, thread_id="tasks", user_id="me")
+        assert "Added" in done.answer
+        [task] = lucy.tasks.list_tasks()
+        assert (task.due, task.remind_on) == ("2027-03-01", "2027-02-22")

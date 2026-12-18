@@ -10,7 +10,9 @@ uv run lucy todo "messy notes"       # structured to-do list
 import argparse
 import sys
 from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import ollama
 from langchain_core.exceptions import OutputParserException
@@ -154,34 +156,105 @@ def cmd_agent(args: argparse.Namespace) -> None:
         history += [HumanMessage(user), AIMessage(answer)]
 
 
-def cmd_assistant(args: argparse.Namespace) -> None:
-    from lucy.agents.assistant import ask, build_assistant
+@contextmanager
+def open_lucy(settings=None):
+    """Open everything the Phase 5 graph needs and build it."""
+    from lucy.graph.build import build_graph
     from lucy.knowledge.index import open_knowledge
     from lucy.knowledge.tool import make_knowledge_tool
-    from lucy.memory import long_term
     from lucy.memory.storage import open_memory
+    from lucy.tasks.store import open_tasks
     from lucy.tools import ALL_TOOLS
 
+    settings = settings or get_settings()
+    with (
+        open_memory(settings) as memory,
+        open_knowledge(settings) as kb,
+        open_tasks(settings) as tasks,
+    ):
+        graph = build_graph(
+            get_chat_model(settings),
+            structured_model=get_chat_model(settings.model_copy(update={"temperature": 0})),
+            memory=memory,
+            tasks=tasks,
+            tools=ALL_TOOLS,
+            kb=kb,
+            kb_tool=make_knowledge_tool(kb),
+            settings=settings,
+        )
+        yield SimpleNamespace(graph=graph, memory=memory, kb=kb, tasks=tasks)
+
+
+def _ask_approval(approval: dict) -> dict | None:
+    """Show the proposed changes and read the user's decision. None = no answer
+    (input closed): the run stays paused and can be answered later."""
+    print("\nI'm about to:")
+    for line in approval["actions"]:
+        print(f"  • {line}")
+    try:
+        reply = input("Approve? [y]es / [n]o / or type what to change: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return None
+    if reply.lower() in ("y", "yes", "ok", "approve"):
+        return {"decision": "approve"}
+    if reply.lower() in ("", "n", "no", "reject", "cancel"):
+        return {"decision": "reject"}
+    return {"decision": "revise", "feedback": reply}
+
+
+def _show_turn(turn, verbose: bool) -> None:
+    if verbose and turn.nodes:
+        print(f"  [{' → '.join(turn.nodes)} | {turn.seconds:.1f}s]", file=sys.stderr)
+    if turn.answer is not None:
+        print(turn.answer)
+
+
+def _drive(graph, turn, thread: str, user_id: str, verbose: bool) -> None:
+    """Keep asking for approval until the turn finishes or the user stops answering."""
+    from lucy.graph.run import resume
+
+    _show_turn(turn, verbose)
+    while turn.approval:
+        decision = _ask_approval(turn.approval)
+        if decision is None:
+            print(f"(Waiting for your approval. Run `lucy assistant -t {thread}` to answer.)")
+            return
+        turn = resume(graph, decision, thread_id=thread, user_id=user_id)
+        _show_turn(turn, verbose)
+
+
+def cmd_assistant(args: argparse.Namespace) -> None:
+    if args.engine == "agent":  # Phase 3/4 single agent, kept for comparison
+        return cmd_assistant_agent(args)
+
+    from datetime import date
+
+    from lucy.graph.run import pending_approval, send
+    from lucy.memory import long_term
+    from lucy.tasks.store import format_tasks
+
     settings = get_settings()
-    with open_memory(settings) as memory, open_knowledge(settings) as kb:
-        tools = [*ALL_TOOLS, make_knowledge_tool(kb)]
-        agent = build_assistant(get_chat_model(), tools, memory, settings, kb=kb)
+    uid = settings.user_id
+    with open_lucy(settings) as lucy:
         thread = args.thread
 
-        def turn(question: str) -> None:
-            result = ask(agent, question, thread_id=thread, user_id=settings.user_id)
-            if args.verbose:
-                print(result.format_trace(), file=sys.stderr)
-            print(result.answer)
+        # A run paused for approval survives restarts: offer it first.
+        if pending := pending_approval(lucy.graph, thread):
+            print(f"You have a pending approval in thread '{thread}':")
+            from lucy.graph.run import Turn
+
+            _drive(lucy.graph, Turn(None, pending), thread, uid, args.verbose)
 
         if args.prompt:
-            turn(" ".join(args.prompt))
+            turn = send(lucy.graph, " ".join(args.prompt), thread_id=thread, user_id=uid)
+            _drive(lucy.graph, turn, thread, uid, args.verbose)
             return
 
-        print(
-            f"Lucy ({settings.model}) · thread '{thread}'\n"
-            "Commands: /new, /thread NAME, /memory, /exit\n"
-        )
+        print(f"Lucy ({settings.model}) · thread '{thread}'")
+        if due := lucy.tasks.reminders_due(date.today()):
+            print("Reminders:\n" + format_tasks(due))
+        print("Commands: /new, /thread NAME, /memory, /tasks, /exit\n")
         while True:
             try:
                 user = input(f"[{thread}] you > ").strip()
@@ -193,7 +266,7 @@ def cmd_assistant(args: argparse.Namespace) -> None:
             if user in ("/exit", "/quit"):
                 return
             if user == "/new":
-                thread = f"chat-{len(list_threads_safe(memory)) + 1}"
+                thread = f"chat-{len(list_threads_safe(lucy.memory)) + 1}"
                 print(f"(new thread '{thread}')\n")
                 continue
             if user.startswith("/thread "):
@@ -201,12 +274,33 @@ def cmd_assistant(args: argparse.Namespace) -> None:
                 print(f"(switched to thread '{thread}')\n")
                 continue
             if user == "/memory":
-                facts = long_term.list_facts(memory.store, settings.user_id)
-                print(long_term.format_facts(facts), "\n")
+                print(long_term.format_facts(long_term.list_facts(lucy.memory.store, uid)), "\n")
+                continue
+            if user == "/tasks":
+                print(format_tasks(lucy.tasks.list_tasks()), "\n")
                 continue
             print("lucy > ", end="", flush=True)
-            turn(user)
+            turn = send(lucy.graph, user, thread_id=thread, user_id=uid)
+            _drive(lucy.graph, turn, thread, uid, args.verbose)
             print()
+
+
+def cmd_assistant_agent(args: argparse.Namespace) -> None:
+    from lucy.agents.assistant import ask, build_assistant
+    from lucy.knowledge.index import open_knowledge
+    from lucy.knowledge.tool import make_knowledge_tool
+    from lucy.memory.storage import open_memory
+    from lucy.tools import ALL_TOOLS
+
+    settings = get_settings()
+    with open_memory(settings) as memory, open_knowledge(settings) as kb:
+        tools = [*ALL_TOOLS, make_knowledge_tool(kb)]
+        agent = build_assistant(get_chat_model(), tools, memory, settings, kb=kb)
+        question = " ".join(args.prompt) or input("you > ")
+        result = ask(agent, question, thread_id=args.thread, user_id=settings.user_id)
+        if args.verbose:
+            print(result.format_trace(), file=sys.stderr)
+        print(result.answer)
 
 
 def list_threads_safe(memory) -> list[str]:
@@ -237,21 +331,42 @@ def cmd_memory(args: argparse.Namespace) -> None:
 
 
 def cmd_threads(args: argparse.Namespace) -> None:
-    from lucy.memory.storage import list_threads, open_memory
+    from lucy.graph.run import history, replay
+    from lucy.memory.storage import list_threads
 
-    with open_memory() as memory:
+    settings = get_settings()
+    with open_lucy(settings) as lucy:
         if args.action == "list":
-            print("\n".join(list_threads(memory.checkpointer)) or "(no threads yet)")
+            print("\n".join(list_threads(lucy.memory.checkpointer)) or "(no threads yet)")
         elif args.action == "show":
-            from lucy.agents.assistant import build_assistant, thread_messages
-
-            agent = build_assistant(get_chat_model(), [], memory)
-            for m in thread_messages(agent, args.name):
+            state = lucy.graph.get_state({"configurable": {"thread_id": args.name}})
+            for m in state.values.get("messages", []):
                 if m.type in ("human", "ai") and m.content:
                     print(f"{'you ' if m.type == 'human' else 'lucy'} > {m.content}\n")
+        elif args.action == "history":
+            print(f"{'checkpoint':38} {'step':>4}  {'msgs':>4}  next")
+            for r in history(lucy.graph, args.name):
+                print(f"{r['checkpoint_id']:38} {r['step']!s:>4}  {r['messages']:>4}  {r['next']}")
+        elif args.action == "replay":
+            if not args.checkpoint:
+                raise SystemExit("Give a checkpoint id: lucy threads replay NAME CHECKPOINT")
+            turn = replay(lucy.graph, args.name, args.checkpoint, settings.user_id)
+            _drive(lucy.graph, turn, args.name, settings.user_id, verbose=True)
         elif args.action == "delete":
-            memory.checkpointer.delete_thread(args.name)
+            lucy.memory.checkpointer.delete_thread(args.name)
             print(f"Deleted thread '{args.name}'.")
+
+
+def cmd_tasks(args: argparse.Namespace) -> None:
+    from lucy.tasks.store import format_tasks, open_tasks
+
+    with open_tasks() as tasks:
+        print(format_tasks(tasks.list_tasks(include_done=args.all)))
+
+
+def cmd_graph(args: argparse.Namespace) -> None:
+    with open_lucy() as lucy:
+        print(lucy.graph.get_graph().draw_mermaid())
 
 
 def cmd_kb(args: argparse.Namespace) -> None:
@@ -333,9 +448,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-v", "--verbose", action="store_true", help="show tool calls and usage")
     p.set_defaults(func=cmd_agent)
 
-    p = sub.add_parser("assistant", help="Lucy with tools and memory (main command)")
+    p = sub.add_parser("assistant", help="Lucy: tools, memory, notes, tasks (main command)")
     p.add_argument("prompt", nargs="*", help="leave empty for interactive mode")
     p.add_argument("-t", "--thread", default="main", help="conversation name (default: main)")
+    p.add_argument(
+        "--engine",
+        choices=["graph", "agent"],
+        default="graph",
+        help="graph = Phase 5 workflow (default), agent = Phase 3/4 single agent",
+    )
     p.add_argument("-v", "--verbose", action="store_true", help="show tool calls and usage")
     p.set_defaults(func=cmd_assistant)
 
@@ -344,10 +465,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("value", nargs="*", help="fact text (add) or id (forget)")
     p.set_defaults(func=cmd_memory)
 
-    p = sub.add_parser("threads", help="list, show or delete saved conversations")
-    p.add_argument("action", choices=["list", "show", "delete"])
+    p = sub.add_parser("threads", help="saved conversations: list, show, history, replay, delete")
+    p.add_argument("action", choices=["list", "show", "history", "replay", "delete"])
     p.add_argument("name", nargs="?", default="main")
+    p.add_argument("checkpoint", nargs="?", help="checkpoint id (replay)")
     p.set_defaults(func=cmd_threads)
+
+    p = sub.add_parser("tasks", help="show your task list")
+    p.add_argument("--all", action="store_true", help="include completed tasks")
+    p.set_defaults(func=cmd_tasks)
+
+    sub.add_parser("graph", help="print Lucy's graph (Mermaid)").set_defaults(func=cmd_graph)
 
     p = sub.add_parser("kb", help="knowledge base: ingest, search, stats, clear")
     p.add_argument("action", choices=["ingest", "search", "stats", "clear"])

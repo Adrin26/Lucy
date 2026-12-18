@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 4 (RAG: answers from your notes) · notes in [docs/learn](docs/learn/)
+**Current phase:** 5 (LangGraph workflow + approvals) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -23,15 +23,28 @@ An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.m
 
 ## Use
 
-Main command (tools + memory):
+Main command (tools, memory, notes, tasks):
 
 ```powershell
-uv run lucy assistant                  # interactive; /new, /thread NAME, /memory, /exit
+uv run lucy assistant                  # interactive; /new, /thread NAME, /memory, /tasks, /exit
 uv run lucy assistant -v "Remember that I prefer meetings after 10am"
 uv run lucy assistant -t work "When should I meet my manager tomorrow?"
 uv run lucy memory list                # what Lucy remembers (also: add, forget ID, clear)
 uv run lucy threads list               # saved conversations (also: show NAME, delete NAME)
 ```
+
+Tasks and reminders (every change asks for your approval first):
+
+```powershell
+uv run lucy assistant "Add a task to renew road tax, due 1 March 2027, and remind me a week before"
+uv run lucy tasks                      # --all includes done tasks
+uv run lucy graph                      # Lucy's workflow as a Mermaid diagram
+uv run lucy threads history main       # checkpoints; replay with: threads replay main ID
+uv run lucy assistant --engine agent "Hi"   # Phase 4 single agent, for comparison
+```
+
+At the approval prompt: `y` approves, `n` rejects, anything else is a change request
+("make it Saturday"). If you quit without answering, the approval waits in the thread.
 
 Knowledge base (your notes and PDFs):
 
@@ -45,7 +58,7 @@ uv run lucy assistant "When is my next car service due?"
 Put your own notes in `knowledge/` (git-ignored) or ingest any folder. Close
 `lucy assistant` before running `lucy kb ingest` (one process at a time).
 
-Conversations, memories and the vector index are saved in `data/` (git-ignored).
+Conversations, memories, tasks and the vector index are saved in `data/` (git-ignored).
 
 Earlier phases (kept for learning):
 
@@ -88,6 +101,8 @@ src/lucy/
 ├── agents/assistant.py # Phase 3: agent + memory (main assistant)
 ├── memory/           # Phase 3: SQLite checkpointer + store, facts, memory tools
 ├── knowledge/        # Phase 4: loaders, chunking, embeddings, Qdrant index, hybrid search
+├── tasks/            # Phase 5: task list + reminders (SQLite), idempotent changes
+├── graph/            # Phase 5: LangGraph workflow: router, planner, approval, run helpers
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)
 └── prompts/          # versioned prompt files
 tests/                # unit tests (fakes) + live tests (-m live)
