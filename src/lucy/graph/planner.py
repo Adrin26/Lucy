@@ -10,13 +10,13 @@ Lessons built in (from live runs with qwen2.5:7b):
 """
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from typing import Literal
 
-import dateparser
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from pydantic import BaseModel, Field
 
+from lucy.dates import calendar_table, parse_date
 from lucy.prompts import load_prompt
 from lucy.tasks.store import Task, TaskAction, format_tasks
 
@@ -49,15 +49,6 @@ class TaskPlan(BaseModel):
     )
 
 
-def calendar(today: date, days: int = 14) -> str:
-    lines = []
-    for n in range(days):
-        d = today + timedelta(days=n)
-        label = " (today)" if n == 0 else " (tomorrow)" if n == 1 else ""
-        lines.append(f"{d:%a %Y-%m-%d}{label}")
-    return "\n".join(lines)
-
-
 def conversation(history: list[BaseMessage], last: int = 4) -> list[BaseMessage]:
     """Only plain user/assistant turns, and only the last few: tool messages from
     other paths and long histories made the planner's output degenerate."""
@@ -75,7 +66,7 @@ def planner_messages(
 ) -> list:
     context = (
         f"{load_prompt('planner')}\n\n"
-        f"Today is {today:%A, %Y-%m-%d}.\n{calendar(today)}\n\n"
+        f"Today is {today:%A, %Y-%m-%d}.\n{calendar_table(today)}\n\n"
         f"Current open tasks:\n{format_tasks(tasks)}"
     )
     msgs = [("system", context), *conversation(history)]
@@ -88,22 +79,6 @@ def planner_messages(
 
 _NUMBERS = {"a": 1, "an": 1, "one": 1, "the": 1, "two": 2, "three": 3, "four": 4, "five": 5}
 _BEFORE = re.compile(r"(?:(\d+|a|an|one|two|three|four|five|the)\s+)?(day|week)s?\s+before", re.I)
-
-
-def parse_date(text: str, today: date) -> date | None:
-    text = text.strip()
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        pass
-    parsed = dateparser.parse(
-        text,
-        settings={
-            "PREFER_DATES_FROM": "future",
-            "RELATIVE_BASE": datetime(today.year, today.month, today.day),
-        },
-    )
-    return parsed.date() if parsed else None
 
 
 def parse_reminder(text: str, due: date | None, today: date) -> date | None:

@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "files": {
+      "description": "read and write files in one shared folder",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:/path/to/a/folder"],
+      "read": ["list_directory", "read_text_file", "search_files"],
+      "write": ["write_file"],
+      "enabled": false
+    },
+    "github": {
+      "description": "GitHub issues and repositories",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "headers": {"Authorization": "Bearer ${GITHUB_TOKEN}"},
+      "read": ["list_issues", "search_issues"],
+      "write": [],
+      "enabled": false
+    }
+  }
+}

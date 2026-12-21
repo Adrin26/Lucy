@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 5 (LangGraph workflow + approvals) · notes in [docs/learn](docs/learn/)
+**Current phase:** 7 (supervisor and specialists) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -41,6 +41,33 @@ uv run lucy tasks                      # --all includes done tasks
 uv run lucy graph                      # Lucy's workflow as a Mermaid diagram
 uv run lucy threads history main       # checkpoints; replay with: threads replay main ID
 uv run lucy assistant --engine agent "Hi"   # Phase 4 single agent, for comparison
+```
+
+Several jobs in one message (a supervisor plans the steps; see docs/learn/phase-7-multi-agent.md):
+
+```powershell
+uv run lucy assistant -v "Check the weather in KL on Sunday and if it's dry book a jog at 7am"
+uv run lucy assistant --only research "What is 15% of RM800?"   # one specialist alone
+uv run lucy graph --xray 1             # the graph, with the inside of each specialist
+uv run python -m lucy.evals routing    # routing score on evals/ (--test: held-out set)
+```
+
+Calendar and connected apps (MCP):
+
+```powershell
+uv run lucy assistant "Find a free slot Thursday and book 30 min with Ali"
+uv run lucy calendar                   # next 14 days (--days N)
+uv run lucy apps                       # connected apps and what each tool may do
+```
+
+To add an app, copy `mcp.example.json` to `mcp.json` (git-ignored). List the tools Lucy may
+use under `read` (run freely) or `write` (ask you first); all others stay hidden. Put tokens in
+`.env` and write them as `${NAME}`. The calendar is local: it sends no invitations.
+
+To use Lucy's calendar and tasks from Claude Code (run this in the project folder):
+
+```powershell
+claude mcp add lucy -- uv run --directory "$PWD" python -m lucy.mcp.server
 ```
 
 At the approval prompt: `y` approves, `n` rejects, anything else is a change request
@@ -103,6 +130,12 @@ src/lucy/
 ├── knowledge/        # Phase 4: loaders, chunking, embeddings, Qdrant index, hybrid search
 ├── tasks/            # Phase 5: task list + reminders (SQLite), idempotent changes
 ├── graph/            # Phase 5: LangGraph workflow: router, planner, approval, run helpers
+├── graph/apps.py     # Phase 6: agent for connected apps, approval and guards
+├── graph/supervisor.py # Phase 7: plan of steps, context isolation, condition check
+├── graph/specialists.py # Phase 7: chat, research, notes, tasks, apps
+├── evals.py          # Phase 7: routing scores (sets in evals/)
+├── mcp/              # Phase 6: MCP client (policy) and Lucy's own MCP server
+├── calendar/         # Phase 6: local calendar (SQLite)
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)
 └── prompts/          # versioned prompt files
 tests/                # unit tests (fakes) + live tests (-m live)

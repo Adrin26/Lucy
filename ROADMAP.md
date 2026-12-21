@@ -37,8 +37,8 @@ works at every step.
 - [x] Phase 3: Memory (notes: docs/learn/phase-3-memory.md)
 - [x] Phase 4: RAG (notes: docs/learn/phase-4-rag.md)
 - [x] Phase 5: LangGraph workflows (notes: docs/learn/phase-5-langgraph.md)
-- [ ] Phase 6: APIs and MCP integrations
-- [ ] Phase 7: Multi-agent
+- [x] Phase 6: APIs and MCP integrations (notes: docs/learn/phase-6-apis-and-mcp.md; real Google account still to connect)
+- [x] Phase 7: Multi-agent (held-out routing 88% at first score, 90% at second: see docs/learn/phase-7-multi-agent.md)
 - [ ] Phase 8: Evaluation and observability
 - [ ] Phase 9: Production backend
 - [ ] Phase 10: Interfaces and proactivity
@@ -97,6 +97,8 @@ works at every step.
   - *Consume MCP:* filesystem, GitHub, Google Calendar/Gmail, Notion via `langchain-mcp-adapters`.
   - *Build MCP:* your own MCP server with the Python `mcp` SDK (FastMCP), e.g. "Lucy Tasks", also usable from Claude Desktop / Claude Code.
 - **Lucy features:** email read/draft, calendar scheduling, tasks, notes.
+  *Built:* MCP client and server, local calendar, approval on every app write; tested with the official filesystem server.
+  *Still open:* Google Calendar and Gmail (OAuth2), GitHub, Notion.
 - **Done when:** "Find a free slot Thursday and book 30 min with Ali" works end to end, with approval.
 
 ## Phase 7: Multi-agent architecture (1–2 weeks)

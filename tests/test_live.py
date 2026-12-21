@@ -130,32 +130,34 @@ def test_assistant_answers_from_notes(kb_settings):
 
 # ---------- Phase 5: graph ----------
 
-ROUTING_CASES = [
-    ("Remind me to call mum on Sunday", "action"),
-    ("Add renew road tax, due 1 March", "action"),
-    ("I finished the slides, tick that task off", "action"),
-    ("What's on my task list?", "general"),
-    ("When is my next car service due?", "notes"),
-    ("What food did I plan to eat in Penang?", "notes"),
-    ("Will it rain in KL tomorrow?", "general"),
-    ("What is 15% of 240?", "general"),
-    ("Hi Lucy!", "general"),
-]
+
+def test_supervisor_dev_set():
+    """Phase 7 goal: at least 90% of the dev set routed correctly (the held-out test set
+    is scored by hand with `python -m lucy.evals routing --test`, not in CI)."""
+    from lucy.evals import load, score
+    from lucy.graph.supervisor import supervisor_eval
+
+    result = score(load("routing_dev"), supervisor_eval(Settings()))
+    wrong = [(c.text, got) for c, got, ok, _ in result["rows"] if not ok]
+    assert result["all"] >= 0.9, wrong
 
 
-def test_router_examples():
-    from langchain_core.messages import HumanMessage
+def test_multi_step_notes_then_task(kb_settings):
+    from lucy.cli import open_lucy
+    from lucy.graph.run import resume, send
 
-    from lucy.graph.router import Route, route_message
-
-    router = get_chat_model(Settings(temperature=0)).with_structured_output(Route)
-
-    wrong = [
-        (q, want, got)
-        for q, want in ROUTING_CASES
-        if (got := route_message(router, [HumanMessage(q)])) != want
-    ]
-    assert not wrong, wrong
+    with open_lucy(kb_settings) as lucy:
+        turn = send(
+            lucy.graph,
+            "When is my road tax due in my notes? Add a task to renew it, with a reminder "
+            "a week before",
+            thread_id="multi",
+            user_id="me",
+        )
+        assert turn.approval, turn.answer
+        assert "15 Mar 2027" in turn.approval["actions"][0]
+        done = resume(lucy.graph, {"decision": "reject"}, thread_id="multi", user_id="me")
+        assert "15 March 2027" in done.answer and "didn't change anything" in done.answer
 
 
 def test_graph_create_task_flow(kb_settings):
@@ -178,3 +180,48 @@ def test_graph_create_task_flow(kb_settings):
         assert "Added" in done.answer
         [task] = lucy.tasks.list_tasks()
         assert (task.due, task.remind_on) == ("2027-03-01", "2027-02-22")
+
+
+# ---------- Phase 6: connected apps ----------
+
+
+def test_find_slot_and_book_with_approval(tmp_path):
+    """The Phase 6 goal, through the real MCP server."""
+    from datetime import timedelta
+
+    from lucy.calendar.store import open_calendar
+    from lucy.cli import open_lucy
+    from lucy.dates import local_now
+    from lucy.graph.run import resume, send
+
+    settings = Settings(data_dir=tmp_path, mcp_config=tmp_path / "none.json")
+    with open_lucy(settings) as lucy, open_calendar(settings) as cal:
+        now = local_now()
+        turn = send(
+            lucy.graph,
+            "Find a free slot Thursday and book 30 min with Ali",
+            thread_id="t",
+            user_id="me",
+        )
+        assert turn.approval, turn.answer
+        [line] = turn.approval["actions"]
+        assert "book_event" in line and "Ali" in line and "date: Thu" in line
+        month = (now, now + timedelta(days=30))
+        assert cal.between(*month) == []
+
+        done = resume(lucy.graph, {"decision": "approve"}, thread_id="t", user_id="me")
+        assert "[Booked #1" in done.answer
+        [event] = cal.between(*month)
+        assert event.start.weekday() == 3 and event.end - event.start == timedelta(minutes=30)
+        assert "Ali" in event.attendees
+
+
+def test_question_does_not_propose_a_booking(tmp_path):
+    from lucy.cli import open_lucy
+    from lucy.graph.run import send
+
+    settings = Settings(data_dir=tmp_path, mcp_config=tmp_path / "none.json")
+    with open_lucy(settings) as lucy:
+        for n, question in enumerate(["Am I free tomorrow afternoon?", "Is Friday at 3pm free?"]):
+            turn = send(lucy.graph, question, thread_id=str(n), user_id="me")
+            assert turn.approval is None, turn.approval

@@ -1,0 +1,40 @@
+{"messages": ["Hey, how's it going?"], "expected": [["chat"]]}
+{"messages": ["Thanks Lucy, that's all"], "expected": [["chat"]]}
+{"messages": ["Remember that my sister's name is Aisyah"], "expected": [["chat"]]}
+{"messages": ["Forget that I like durian"], "expected": [["chat"]]}
+{"messages": ["What do you remember about me?"], "expected": [["chat"]]}
+{"messages": ["Show me my tasks"], "expected": [["chat"]]}
+{"messages": ["What's 18% of RM2,350?"], "expected": [["research"]]}
+{"messages": ["Convert 5 miles to km"], "expected": [["research"]]}
+{"messages": ["Is it going to rain in Penang this weekend?"], "expected": [["research"]]}
+{"messages": ["Who is the current prime minister of Malaysia?"], "expected": [["research"]]}
+{"messages": ["What time is it?"], "expected": [["research"], ["chat"]]}
+{"messages": ["When does my car insurance expire?"], "expected": [["notes"]]}
+{"messages": ["What's in my nasi lemak recipe?"], "expected": [["notes"]]}
+{"messages": ["How much did I budget for the Penang trip?"], "expected": [["notes"]]}
+{"messages": ["What are my goals for 2027?"], "expected": [["notes"]]}
+{"messages": ["Until when is the aircond warranty valid?"], "expected": [["notes"]]}
+{"messages": ["Add a task to pay the TNB bill by Friday"], "expected": [["tasks"]]}
+{"messages": ["Remind me to renew my passport next month"], "expected": [["tasks"]]}
+{"messages": ["Mark the TNB bill task as done"], "expected": [["tasks"]]}
+{"messages": ["Remove the passport task"], "expected": [["tasks"]]}
+{"messages": ["Change the due date of the road tax task to 5 March"], "expected": [["tasks"]]}
+{"messages": ["What's on my calendar tomorrow?"], "expected": [["apps"]]}
+{"messages": ["Book a haircut on Saturday at 11am"], "expected": [["apps"]]}
+{"messages": ["Move my call with Siti to 6pm"], "expected": [["apps"]]}
+{"messages": ["Do I have anything on Christmas Eve?"], "expected": [["apps"]]}
+{"messages": ["Cancel tomorrow's dentist appointment"], "expected": [["apps"]]}
+{"messages": ["Block 2 hours on Monday morning for deep work"], "expected": [["apps"]]}
+{"messages": ["Book a call with Ben on Tuesday", "Tuesday from 10:00 is free. What time would you like?", "11am please"], "expected": [["apps"]]}
+{"messages": ["Add a task to buy a gift", "When is it due?", "next Saturday"], "expected": [["tasks"]]}
+{"messages": ["What's the weather in KL tomorrow?", "Light rain in the afternoon.", "and on Thursday?"], "expected": [["research"]]}
+{"messages": ["Check the weather for Saturday and, if it's dry, book a futsal game at 5pm"], "expected": [["research", "apps"]]}
+{"messages": ["What does my note say about the next car service, and add a task to book it"], "expected": [["notes", "tasks"]]}
+{"messages": ["Book lunch with Ali on Friday at 1pm and remind me to buy him a present"], "expected": [["apps", "tasks"], ["tasks", "apps"]]}
+{"messages": ["Find out the price of a new Myvi and add a task to visit a showroom"], "expected": [["research", "tasks"]]}
+{"messages": ["What's on my calendar Thursday and what's the weather then?"], "expected": [["apps", "research"], ["research", "apps"]]}
+{"messages": ["Remember that I prefer morning meetings, then book a call with Ben next Monday"], "expected": [["chat", "apps"]]}
+{"messages": ["Mark the TNB task done and add one to pay the water bill"], "expected": [["tasks"]]}
+{"messages": ["Book a dentist appointment Friday 3pm and a haircut Saturday 11am"], "expected": [["apps"]]}
+{"messages": ["How much is 15% of RM800, and what did I plan to spend on the Penang trip?"], "expected": [["research", "notes"], ["notes", "research"]]}
+{"messages": ["Look up when Hari Raya is in 2027 and block that day in my calendar"], "expected": [["research", "apps"]]}

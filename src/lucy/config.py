@@ -54,6 +54,13 @@ class Settings(BaseSettings):
     # (the model can still call search_knowledge for more).
     auto_retrieve: bool = True
 
+    # ---- Phase 6: connected apps (MCP) ----
+    # Which MCP servers to connect to, and which of their tools may read or write.
+    mcp_config: Path = Path("mcp.json")
+    # Seconds to wait for a server to start, and for one tool call.
+    mcp_start_timeout: float = Field(default=60.0, gt=0)
+    mcp_call_timeout: float = Field(default=60.0, gt=0)
+
     @property
     def qdrant_path(self) -> Path:
         return self.data_dir / "qdrant"

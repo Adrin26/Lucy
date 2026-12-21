@@ -15,7 +15,8 @@ Middleware are hooks that run around each model call. Here:
 """
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import date
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRequest, SummarizationMiddleware, dynamic_prompt
@@ -27,6 +28,7 @@ from langgraph.errors import GraphRecursionError
 from lucy.agents.manual import DEFAULT_MAX_STEPS
 from lucy.agents.trace import AgentRun
 from lucy.config import Settings, get_settings
+from lucy.dates import calendar_table
 from lucy.knowledge.index import KnowledgeBase
 from lucy.knowledge.tool import format_hits
 from lucy.memory import long_term
@@ -36,12 +38,21 @@ from lucy.prompts import load_prompt
 
 
 def build_system_prompt(
-    facts: list[long_term.Fact], notes: str | None = None, task_list: str | None = None
+    facts: list[long_term.Fact],
+    notes: str | None = None,
+    task_list: str | None = None,
+    parts: Sequence[str] = ("agent", "memory", "knowledge"),
+    today: date | None = None,
 ) -> str:
-    prompt = (
-        f"{load_prompt('agent')}\n\n{load_prompt('memory')}\n\n{load_prompt('knowledge')}\n\n"
-        f"What you know about the user:\n{long_term.format_facts(facts)}"
-    )
+    """`parts` are prompt files: each Phase 7 specialist gets only the ones it needs.
+    `today` adds a date table, so the model looks dates up instead of computing them."""
+    rules = "\n\n".join(load_prompt(part) for part in parts)
+    prompt = f"{rules}\n\nWhat you know about the user:\n{long_term.format_facts(facts)}"
+    if today is not None:
+        prompt += (
+            f"\n\nToday is {today:%A, %Y-%m-%d}. To find the date of a day word "
+            f'("Saturday"), look it up here:\n{calendar_table(today)}'
+        )
     if task_list is not None:
         prompt += (
             "\n\nThe user's current task list (live from the database; it is the truth, "
@@ -74,7 +85,12 @@ def _latest_question(messages: list[BaseMessage]) -> str:
     return ""
 
 
-def make_prompt_middleware(kb: KnowledgeBase | None = None, tasks=None):
+def make_prompt_middleware(
+    kb: KnowledgeBase | None = None,
+    tasks=None,
+    parts: Sequence[str] = ("agent", "memory", "knowledge"),
+    today: Callable[[], date] | None = None,
+):
     """Build the system prompt for every model call: memories, auto-retrieved notes,
     and (Phase 5) the live task list."""
     cache: dict[str, str] = {}  # one search per question, not per model call
@@ -94,7 +110,7 @@ def make_prompt_middleware(kb: KnowledgeBase | None = None, tasks=None):
             from lucy.tasks.store import format_tasks
 
             task_list = format_tasks(tasks.list_tasks())
-        return build_system_prompt(facts, notes, task_list)
+        return build_system_prompt(facts, notes, task_list, parts, today() if today else None)
 
     return lucy_prompt
 

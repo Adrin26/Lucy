@@ -1,4 +1,5 @@
-# Secrets
+# Secrets and personal connections
+/mcp.json
 .env
 .env.*
 !.env.example

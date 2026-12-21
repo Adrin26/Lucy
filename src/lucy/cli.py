@@ -5,6 +5,9 @@ uv run lucy ask "question"           # one question (streaming)
 uv run lucy ask --raw "question"     # Phase 0: raw Ollama call, no LangChain
 uv run lucy summarize "long text"    # structured summary
 uv run lucy todo "messy notes"       # structured to-do list
+uv run lucy assistant                # main assistant: tools, notes, tasks, apps
+uv run lucy apps                     # connected apps (MCP) and their permissions
+uv run lucy calendar                 # upcoming events
 """
 
 import argparse
@@ -23,6 +26,7 @@ from lucy.chains import build_chat_chain, build_summarize_chain, build_todo_chai
 from lucy.config import get_settings
 from lucy.knowledge.index import KnowledgeBaseBusyError
 from lucy.llm.models import get_chat_model
+from lucy.mcp.client import McpConfigError
 from lucy.schemas import Summary, TodoList
 
 # Keep the last N messages in the chat. Older ones are dropped so the prompt
@@ -157,11 +161,13 @@ def cmd_agent(args: argparse.Namespace) -> None:
 
 
 @contextmanager
-def open_lucy(settings=None):
-    """Open everything the Phase 5 graph needs and build it."""
+def open_lucy(settings=None, connect: bool = True):
+    """Open everything the graph needs and build it. `connect=False` skips the app
+    connections, for commands that only read saved data."""
     from lucy.graph.build import build_graph
     from lucy.knowledge.index import open_knowledge
     from lucy.knowledge.tool import make_knowledge_tool
+    from lucy.mcp.client import open_apps
     from lucy.memory.storage import open_memory
     from lucy.tasks.store import open_tasks
     from lucy.tools import ALL_TOOLS
@@ -171,7 +177,11 @@ def open_lucy(settings=None):
         open_memory(settings) as memory,
         open_knowledge(settings) as kb,
         open_tasks(settings) as tasks,
+        open_apps(settings, None if connect else {}) as apps,
     ):
+        for app in apps:
+            if app.error:
+                print(f"(App '{app.name}' is not connected: {app.error})", file=sys.stderr)
         graph = build_graph(
             get_chat_model(settings),
             structured_model=get_chat_model(settings.model_copy(update={"temperature": 0})),
@@ -180,9 +190,10 @@ def open_lucy(settings=None):
             tools=ALL_TOOLS,
             kb=kb,
             kb_tool=make_knowledge_tool(kb),
+            apps=apps,
             settings=settings,
         )
-        yield SimpleNamespace(graph=graph, memory=memory, kb=kb, tasks=tasks)
+        yield SimpleNamespace(graph=graph, memory=memory, kb=kb, tasks=tasks, apps=apps)
 
 
 def _ask_approval(approval: dict) -> dict | None:
@@ -205,7 +216,8 @@ def _ask_approval(approval: dict) -> dict | None:
 
 def _show_turn(turn, verbose: bool) -> None:
     if verbose and turn.nodes:
-        print(f"  [{' → '.join(turn.nodes)} | {turn.seconds:.1f}s]", file=sys.stderr)
+        tools = f" | tools: {', '.join(turn.tools)}" if turn.tools else ""
+        print(f"  [{' → '.join(turn.nodes)}{tools} | {turn.seconds:.1f}s]", file=sys.stderr)
     if turn.answer is not None:
         print(turn.answer)
 
@@ -247,11 +259,13 @@ def cmd_assistant(args: argparse.Namespace) -> None:
             _drive(lucy.graph, Turn(None, pending), thread, uid, args.verbose)
 
         if args.prompt:
-            turn = send(lucy.graph, " ".join(args.prompt), thread_id=thread, user_id=uid)
+            text = " ".join(args.prompt)
+            turn = send(lucy.graph, text, thread_id=thread, user_id=uid, only=args.only)
             _drive(lucy.graph, turn, thread, uid, args.verbose)
             return
 
-        print(f"Lucy ({settings.model}) · thread '{thread}'")
+        only = f" · only {args.only}" if args.only else ""
+        print(f"Lucy ({settings.model}) · thread '{thread}'{only}")
         if due := lucy.tasks.reminders_due(date.today()):
             print("Reminders:\n" + format_tasks(due))
         print("Commands: /new, /thread NAME, /memory, /tasks, /exit\n")
@@ -280,7 +294,7 @@ def cmd_assistant(args: argparse.Namespace) -> None:
                 print(format_tasks(lucy.tasks.list_tasks()), "\n")
                 continue
             print("lucy > ", end="", flush=True)
-            turn = send(lucy.graph, user, thread_id=thread, user_id=uid)
+            turn = send(lucy.graph, user, thread_id=thread, user_id=uid, only=args.only)
             _drive(lucy.graph, turn, thread, uid, args.verbose)
             print()
 
@@ -335,7 +349,8 @@ def cmd_threads(args: argparse.Namespace) -> None:
     from lucy.memory.storage import list_threads
 
     settings = get_settings()
-    with open_lucy(settings) as lucy:
+    # Only a replay can call apps again.
+    with open_lucy(settings, connect=args.action == "replay") as lucy:
         if args.action == "list":
             print("\n".join(list_threads(lucy.memory.checkpointer)) or "(no threads yet)")
         elif args.action == "show":
@@ -365,8 +380,46 @@ def cmd_tasks(args: argparse.Namespace) -> None:
 
 
 def cmd_graph(args: argparse.Namespace) -> None:
-    with open_lucy() as lucy:
-        print(lucy.graph.get_graph().draw_mermaid())
+    with open_lucy(connect=False) as lucy:
+        # xray=1 also draws the inside of each specialist
+        print(lucy.graph.get_graph(xray=args.xray).draw_mermaid())
+
+
+def cmd_calendar(args: argparse.Namespace) -> None:
+    from datetime import datetime, time, timedelta
+
+    from lucy.calendar.store import open_calendar
+    from lucy.dates import local_today
+
+    start = datetime.combine(local_today(), time())
+    with open_calendar() as cal:
+        events = cal.between(start, start + timedelta(days=args.days))
+    print("\n".join(map(str, events)) or f"(no events in the next {args.days} days)")
+
+
+def cmd_apps(args: argparse.Namespace) -> None:
+    """Show connected apps and the policy for every tool."""
+    from lucy.mcp.client import open_apps
+
+    with open_apps() as apps:
+        for app in apps:
+            print(f"{app.name}: {app.error or 'connected'}")
+            for label, names in [
+                ("read (runs freely)", [t.name for t in app.read]),
+                ("write (asks you first)", [t.name for t in app.write]),
+                ("hidden (not in your config)", app.hidden),
+                ("in your config, but not on the server", app.missing),
+            ]:
+                if names:
+                    print(f"  {label}: {', '.join(names)}")
+    path = get_settings().mcp_config
+    print(f"\nConfig: {path if path.exists() else f'{path} not found, built-in apps only'}")
+
+
+def cmd_mcp_server(args: argparse.Namespace) -> None:
+    from lucy.mcp.server import server
+
+    server.run()
 
 
 def cmd_kb(args: argparse.Namespace) -> None:
@@ -455,7 +508,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--engine",
         choices=["graph", "agent"],
         default="graph",
-        help="graph = Phase 5 workflow (default), agent = Phase 3/4 single agent",
+        help="graph = supervisor and specialists (default), agent = Phase 3/4 single agent",
+    )
+    p.add_argument(
+        "--only",
+        choices=["chat", "research", "notes", "tasks", "apps"],
+        help="skip the supervisor and use one specialist (to test it alone)",
     )
     p.add_argument("-v", "--verbose", action="store_true", help="show tool calls and usage")
     p.set_defaults(func=cmd_assistant)
@@ -475,7 +533,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--all", action="store_true", help="include completed tasks")
     p.set_defaults(func=cmd_tasks)
 
-    sub.add_parser("graph", help="print Lucy's graph (Mermaid)").set_defaults(func=cmd_graph)
+    p = sub.add_parser("graph", help="print Lucy's graph (Mermaid)")
+    p.add_argument("--xray", type=int, default=0, help="1 = also draw inside the specialists")
+    p.set_defaults(func=cmd_graph)
+
+    p = sub.add_parser("calendar", help="show your calendar")
+    p.add_argument("--days", type=int, default=14)
+    p.set_defaults(func=cmd_calendar)
+
+    sub.add_parser("apps", help="connected apps and what each tool may do").set_defaults(
+        func=cmd_apps
+    )
+    sub.add_parser("mcp-server", help="share Lucy's calendar and tasks over MCP").set_defaults(
+        func=cmd_mcp_server
+    )
 
     p = sub.add_parser("kb", help="knowledge base: ingest, search, stats, clear")
     p.add_argument("action", choices=["ingest", "search", "stats", "clear"])
@@ -513,6 +584,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Ollama error {e.status_code}: {e.error}", file=sys.stderr)
         return 1
     except KnowledgeBaseBusyError as e:
+        print(e, file=sys.stderr)
+        return 1
+    except McpConfigError as e:
         print(e, file=sys.stderr)
         return 1
     except (OutputParserException, ValueError) as e:

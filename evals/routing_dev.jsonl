@@ -1,0 +1,32 @@
+{"messages": ["Remind me to call mum on Sunday"], "expected": [["tasks"]]}
+{"messages": ["Add renew road tax, due 1 March"], "expected": [["tasks"]]}
+{"messages": ["I finished the slides, tick that task off"], "expected": [["tasks"]]}
+{"messages": ["Delete the gym task"], "expected": [["tasks"]]}
+{"messages": ["Remind me to prepare for the meeting on Monday"], "expected": [["tasks"]]}
+{"messages": ["Move the road tax task to next week"], "expected": [["tasks"]]}
+{"messages": ["Add a task to book a hotel"], "expected": [["tasks"]]}
+{"messages": ["Cancel my meeting with Ali"], "expected": [["apps"]]}
+{"messages": ["Find a free slot Thursday and book 30 min with Ali"], "expected": [["apps"]]}
+{"messages": ["What meetings do I have this week?"], "expected": [["apps"]]}
+{"messages": ["Move my dentist appointment to 5pm"], "expected": [["apps"]]}
+{"messages": ["Schedule lunch with Siti on Friday at 1pm"], "expected": [["apps"]]}
+{"messages": ["Am I free tomorrow afternoon?"], "expected": [["apps"]]}
+{"messages": ["Delete the event with Ben"], "expected": [["apps"]]}
+{"messages": ["Put gym on my calendar for Monday 7am"], "expected": [["apps"]]}
+{"messages": ["What's on my task list?"], "expected": [["chat"]]}
+{"messages": ["When is my next car service due?"], "expected": [["notes"]]}
+{"messages": ["What food did I plan to eat in Penang?"], "expected": [["notes"]]}
+{"messages": ["Will it rain in KL tomorrow?"], "expected": [["research"]]}
+{"messages": ["What is 15% of 240?"], "expected": [["research"]]}
+{"messages": ["Hi Lucy!"], "expected": [["chat"]]}
+{"messages": ["Remember that I prefer meetings after 10am"], "expected": [["chat"]]}
+{"messages": ["book a call with Siti", "You are free tomorrow from 5pm. Shall I book it?", "yes please"], "expected": [["apps"]]}
+{"messages": ["delete the task", "Which task do you mean?", "the road tax one"], "expected": [["tasks"]]}
+{"messages": ["Cancel my meeting", "The meeting with Ali was cancelled.", "What is 12 times 7?"], "expected": [["research"]]}
+{"messages": ["What's the weather?", "It will rain in KL.", "Remind me to bring an umbrella tomorrow"], "expected": [["tasks"]]}
+{"messages": ["Check if it will rain on Sunday and if not book a jog at 7am"], "expected": [["research", "apps"]]}
+{"messages": ["Look up the opening hours of Pavilion KL and add a task to go shopping there"], "expected": [["research", "tasks"]]}
+{"messages": ["When is my road tax due according to my notes? Add a reminder a week before"], "expected": [["notes", "tasks"]]}
+{"messages": ["Cancel my meeting with Ali and add a task to email him"], "expected": [["apps", "tasks"], ["tasks", "apps"]]}
+{"messages": ["Add milk and eggs to my tasks"], "expected": [["tasks"]]}
+{"messages": ["What is 12 times 7 and what's the time now?"], "expected": [["research"]]}

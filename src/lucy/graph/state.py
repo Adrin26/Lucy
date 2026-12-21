@@ -1,17 +1,13 @@
-"""The state that flows through Lucy's graph. Every node reads it and returns
-updates to some of its keys. The checkpointer saves it after every node."""
+"""The state that flows through Lucy's main graph. The checkpointer saves it after
+every node. Each specialist has its own state inside (see tasks_flow.TaskFlowState)."""
 
 from langgraph.graph import MessagesState
 
 
 class LucyState(MessagesState):
-    # `messages` (from MessagesState) uses the add_messages reducer: nodes return
-    # new messages and they are appended, not overwritten.
-    route: str  # general | notes | action
-    plan: list[dict]  # proposed TaskActions (JSON)
-    plan_id: str  # makes execution idempotent (op key = plan_id:index)
-    question: str | None  # planner asks the user instead of guessing
-    feedback: str | None  # user's change request or validation errors
-    attempts: int  # planning attempts this turn
-    decision: str | None  # approve | reject | revise
-    results: list[dict]  # what execute did
+    # `messages` (from MessagesState) uses the add_messages reducer: nodes return new
+    # messages and they are appended. Only user messages and final replies go here.
+    steps: list[dict]  # the supervisor's plan: [{"agent": ..., "task": ...}]
+    step: int  # index of the next step to run
+    done: list[dict]  # finished steps: agent, task, answer, tools
+    only: str | None  # run one named specialist, skipping the supervisor
