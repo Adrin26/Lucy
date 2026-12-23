@@ -472,6 +472,39 @@ def test_invented_id_is_sent_back():
     assert id_guard(ask, *again, event_id=12345) is None  # no endless loop
 
 
+def test_false_done_is_not_shown_at_all(stores):
+    """Asked for a change, no tool call even after the push: the lie must not be shown."""
+    lie = AIMessage("The call has been cancelled.")
+    rig = Rig(*stores, lie, lie)
+    turn = rig.ask("cancel the call")
+    assert turn.approval is None and "has been cancelled" not in turn.answer
+    assert turn.answer.startswith("Sorry, that did not work") and "[Nothing was" in turn.answer
+
+
+def test_done_after_the_user_said_no(stores):
+    rig = Rig(
+        *stores, call("cal_book", date="2026-12-24"), AIMessage("The booking has been cancelled.")
+    )
+    rig.ask("book Thursday")
+    assert rig.answer("reject").answer.startswith("OK, I did not do it.")
+
+
+def test_checking_the_calendar_is_not_a_false_claim(stores):
+    text = "I've checked your calendar: Friday is free."
+    assert text in Rig(*stores, AIMessage(text), AIMessage(text)).ask("check Friday").answer
+
+
+def test_blocked_call_does_not_stop_the_push(stores):
+    """cancel(wrong date) was sent back by a guard; then "it has been moved" came unpushed."""
+    rig = Rig(
+        *stores,
+        call("cal_book", date="2026-12-22"),  # a Tuesday: DateGuard sends it back
+        AIMessage("It has been booked."),
+        call("cal_book", "2", date="2026-12-24"),
+    )
+    assert rig.ask("book Thursday").approval["actions"] == ["cal_book (date: Thu 2026-12-24)"]
+
+
 def test_promise_to_look_up_an_id_becomes_the_lookup(stores):
     def cancel(event_id: int) -> str:
         """Cancel."""

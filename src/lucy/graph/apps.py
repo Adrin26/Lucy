@@ -116,6 +116,13 @@ _CLAIM = re.compile(
     r"(\w+ed|\w+tten|made|sent|put|set|done|moved)\b",
     re.I,
 )
+# Narrow: only "it is done" about a change. "I've checked your calendar" is not one.
+_DONE = re.compile(
+    r"\b(i've|i have|has been|have been|is now|are now)\s+(successfully\s+|now\s+)?"
+    r"(cancell?ed|booked|removed|deleted|moved|(re)?scheduled|created|added|updated|overwritten)\b",
+    re.I,
+)
+NOTHING_CHANGED = "[Nothing was changed in your apps for this message.]"
 UNKNOWN_ID = "Unknown id, nothing was done. "
 _NOT_RUN = ("User rejected the tool call", WRONG_DATE, UNKNOWN_ID)
 
@@ -162,8 +169,20 @@ class Receipts(AgentMiddleware):
         ]
         if results:
             note = "\n".join(f"[{r}]" for r in results)
+        elif _DONE.search(text) and not _QUESTION.match(str(_turn(request.messages)[0].content)):
+            # A plain lie about a request: do not show it, not even with a note below it.
+            refused = any(
+                isinstance(m, ToolMessage) and str(m.text).startswith("User rejected")
+                for m in _turn(request.messages)
+            )
+            text = (
+                "OK, I did not do it."
+                if refused
+                else "Sorry, that did not work. Please try again, or tell me exactly which one."
+            )
+            note = NOTHING_CHANGED
         elif _CLAIM.search(text) or text != str(reply.content).strip():
-            note = "[Nothing was changed in your apps for this message.]"
+            note = NOTHING_CHANGED
         else:
             return response
         reply = reply.model_copy(update={"content": f"{text}\n{note}".strip()})
@@ -208,8 +227,14 @@ class ActInsteadOfAsking(AgentMiddleware):
         return second if any(c["name"] in self.write_names for c in calls) else response
 
     def _already_proposed(self, turn: list[BaseMessage]) -> bool:
-        calls = [c for m in turn for c in getattr(m, "tool_calls", [])]
-        return any(c["name"] in self.write_names for c in calls)
+        """Did a write reach the user or run? A call that a guard sent back does not count:
+        after a blocked cancel_event(12345), "it has been cancelled" must be pushed too."""
+        return any(
+            isinstance(m, ToolMessage)
+            and m.name in self.write_names
+            and not str(m.text).startswith((WRONG_DATE, UNKNOWN_ID))
+            for m in turn
+        )
 
 
 class IdGuard(AgentMiddleware):

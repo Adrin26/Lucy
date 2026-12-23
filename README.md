@@ -124,7 +124,7 @@ Changed a prompt, a model setting or agent code? Score it, and commit the new
 `evals/baseline.json` and `evals/REPORT.md` with your change (CI checks this):
 
 ```powershell
-uv run python -m lucy.evals golden          # 40 whole requests against the baseline, 2-3 minutes
+uv run python -m lucy.evals golden          # 47 whole requests against the baseline, 2-3 minutes
 uv run python -m lucy.evals golden --save   # make it the new baseline
 ```
 

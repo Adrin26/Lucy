@@ -4,7 +4,7 @@ Test sets for things a unit test cannot check: what the model decides.
 
 | File | Use |
 |---|---|
-| `golden_dev.jsonl` | 40 whole requests. Tune against this one. |
+| `golden_dev.jsonl` | 47 whole requests. Tune against this one. |
 | `golden_test.jsonl` | 20 whole requests. **Held out:** score it, never tune on it. |
 | `judge_labels.jsonl` | Answers that a person marked good or bad, to measure the judge. |
 | `routing_dev.jsonl`, `routing_test.jsonl` | Phase 7: only the supervisor's choice. |

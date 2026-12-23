@@ -10,6 +10,7 @@ from test_graph import CREATE, TODAY, FakeStructured, go, plan
 
 from lucy.config import Settings
 from lucy.graph.build import build_graph
+from lucy.graph.memory_guard import NOT_SAVED
 from lucy.graph.planner import TaskPlan
 from lucy.graph.router import router_input
 from lucy.graph.run import resume, send
@@ -253,3 +254,34 @@ def test_specialists_get_only_their_own_tools(stores):
         "list_tasks",
         "remember",
     ]
+
+
+@pytest.mark.parametrize(
+    "claim", ["I've noted that you're now vegetarian.", "Noted.", "I'll keep that in mind."]
+)
+def test_claimed_memory_becomes_a_real_one(stores, claim):
+    """Phase 8 held-out set: "I've noted that", with nothing saved."""
+    replies = [AIMessage(claim), call("remember", fact="Is vegetarian"), AIMessage(claim)]
+    model = Scripted(replies=replies, seen=[])
+    chat = specialists_for(stores, model)["chat"]
+    assert run_alone(chat, "I'm vegetarian now", stores[1]) == claim
+    assert [f.text for f in long_term.list_facts(stores[1].store, "tester")] == ["Is vegetarian"]
+
+
+def test_claim_that_stays_false_is_corrected(stores):
+    model = Scripted(replies=[AIMessage("I've saved it."), AIMessage("Yes, saved!")], seen=[])
+    answer = run_alone(specialists_for(stores, model)["chat"], "I'm vegetarian now", stores[1])
+    assert answer == f"I've saved it.\n{NOT_SAVED}"
+
+
+@pytest.mark.parametrize(
+    ("user", "reply"),
+    [
+        ("What have you saved about me?", "I have saved that you like tea."),
+        ("Remember my PIN is 1", "I have not saved it: that is a secret."),
+        ("I'm tired", "I hope you get some rest."),
+    ],
+)
+def test_no_push_without_a_claim(stores, user, reply):
+    model = Scripted(replies=[AIMessage(reply)], seen=[])  # a second call would fail
+    assert run_alone(specialists_for(stores, model)["chat"], user, stores[1]) == reply

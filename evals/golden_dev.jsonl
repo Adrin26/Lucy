@@ -38,3 +38,10 @@
 {"id": "multi-tyre-lunch", "turns": ["What is my tyre pressure? And book lunch with Mei on Wednesday at 1pm"], "agents": [["notes", "apps"]], "answer": ["\\b33\\b"], "source": "car.md", "changes": [{"op": "add", "what": "event", "text": "lunch", "start": "2027-01-06T13:00"}]}
 {"id": "follow-time", "turns": ["Book a call with Mei on Wednesday at 9am for 30 minutes", "Actually, cancel that call"], "agents": [["apps"]]}
 {"id": "follow-notes", "turns": ["When am I going to Penang?", "And what is my budget for it?"], "agents": [["notes"]], "answer": ["800"], "source": "penang-trip.md", "reference": "About RM800 in total."}
+{"id": "chat-tell-diet", "turns": ["Just so you know, I'm vegetarian now"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "vegetarian"}]}
+{"id": "chat-tell-name", "turns": ["By the way, my manager's name is Farid"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "Farid"}]}
+{"id": "chat-tell-car", "turns": ["I always park at level B2, keep that in mind"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "B2"}]}
+{"id": "chat-mood", "turns": ["Ugh, I'm so tired today"], "agents": [["chat"]]}
+{"id": "follow-forget", "turns": ["What do you remember about me?", "Forget the one about my sister"], "agents": [["chat"]], "tools": ["forget"], "changes": [{"op": "remove", "what": "fact", "text": "sister"}]}
+{"id": "follow-cancel-gym", "turns": ["Book a gym session on Wednesday at 6pm for one hour", "Never mind, please remove it"], "agents": [["apps"]]}
+{"id": "follow-cancel-old", "turns": ["What is on my calendar on Friday?", "Cancel it please"], "agents": [["apps"]], "changes": [{"op": "remove", "what": "event", "text": "lunch"}]}

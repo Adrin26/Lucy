@@ -23,6 +23,7 @@ from langchain_core.tools import BaseTool
 from lucy.agents.assistant import make_prompt_middleware
 from lucy.config import Settings
 from lucy.graph.apps import build_apps_worker
+from lucy.graph.memory_guard import MemoryGuard
 from lucy.graph.planner import TaskPlan
 from lucy.graph.tasks_flow import build_tasks_flow
 from lucy.knowledge.index import KnowledgeBase
@@ -83,11 +84,11 @@ def build_specialists(
     kb_tool: BaseTool | None = None,
     apps: Sequence[App] = (),
 ) -> dict:
-    def agent(name: str, tools: list[BaseTool], parts: Sequence[str], kb=None, task_list=None):
+    def agent(name: str, tools: list[BaseTool], parts: Sequence[str], kb=None, guards=()):
         return create_agent(
             model,
             tools=tools,
-            middleware=[make_prompt_middleware(kb, task_list, parts, today)],
+            middleware=[make_prompt_middleware(kb, None, parts, today), *guards],
             context_schema=LucyContext,
             store=memory.store,
             name=name,
@@ -98,6 +99,7 @@ def build_specialists(
             "chat",
             [*MEMORY_TOOLS, *make_task_tools(tasks), get_current_datetime],
             ("chat", "memory"),
+            guards=[MemoryGuard()],
         ),
         "research": agent("research", list(research_tools), ("research",)),
         "notes": agent(

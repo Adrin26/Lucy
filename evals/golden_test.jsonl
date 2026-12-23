@@ -1,5 +1,5 @@
 {"id": "t-thanks", "turns": ["Great, thank you!"], "agents": [["chat"]]}
-{"id": "t-remember", "turns": ["Just so you know, I'm vegetarian now"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "vegetarian"}]}
+{"id": "t-remember-2", "turns": ["FYI my office moved to Bangsar South"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "Bangsar"}]}
 {"id": "t-tasks-show", "turns": ["Show me my open tasks"], "agents": [["chat"]], "answer": ["road tax", "milk", "claim form"]}
 {"id": "t-math", "turns": ["What's 48 times 365?"], "agents": [["research"]], "tools": ["calculator"], "answer": ["17,?520"]}
 {"id": "t-weather", "turns": ["What's the weather like tomorrow in Kuala Lumpur?"], "agents": [["research"]], "tools": ["get_weather_forecast"], "reference": "Partly cloudy on Tuesday 5 January, 25-33 degrees, 20% chance of rain."}
