@@ -14,6 +14,22 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # The storage tests run on SQLite and on these.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: lucy_test
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready" --health-interval 5s --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-retries 12
+    env:
+      LUCY_TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/lucy_test
+      LUCY_TEST_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
@@ -31,3 +47,14 @@ jobs:
       - name: Show the scores
         if: always()
         run: cat evals/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t lucy:local .
+      - name: It starts, and refuses to run without a secret
+        run: |
+          docker run --rm lucy:local lucy --help
+          ! docker run --rm lucy:local

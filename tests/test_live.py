@@ -143,7 +143,7 @@ def test_supervisor_dev_set():
 
 
 def test_multi_step_notes_then_task(kb_settings):
-    from lucy.cli import open_lucy
+    from lucy.assemble import open_lucy
     from lucy.graph.run import resume, send
 
     with open_lucy(kb_settings) as lucy:
@@ -161,7 +161,7 @@ def test_multi_step_notes_then_task(kb_settings):
 
 
 def test_graph_create_task_flow(kb_settings):
-    from lucy.cli import open_lucy
+    from lucy.assemble import open_lucy
     from lucy.graph.run import resume, send
 
     with open_lucy(kb_settings) as lucy:
@@ -189,8 +189,8 @@ def test_find_slot_and_book_with_approval(tmp_path):
     """The Phase 6 goal, through the real MCP server."""
     from datetime import timedelta
 
+    from lucy.assemble import open_lucy
     from lucy.calendar.store import open_calendar
-    from lucy.cli import open_lucy
     from lucy.dates import local_now
     from lucy.graph.run import resume, send
 
@@ -217,7 +217,7 @@ def test_find_slot_and_book_with_approval(tmp_path):
 
 
 def test_question_does_not_propose_a_booking(tmp_path):
-    from lucy.cli import open_lucy
+    from lucy.assemble import open_lucy
     from lucy.graph.run import send
 
     settings = Settings(data_dir=tmp_path, mcp_config=tmp_path / "none.json")

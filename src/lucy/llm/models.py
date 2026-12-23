@@ -17,13 +17,23 @@ def get_chat_model(settings: Settings | None = None) -> BaseChatModel:
         case "ollama":
             from langchain_ollama import ChatOllama
 
-            return ChatOllama(
-                model=settings.model,
-                base_url=settings.ollama_host,
-                temperature=settings.temperature,
-                num_predict=settings.max_tokens,
-                num_ctx=settings.context_window,
-                client_kwargs={"timeout": settings.timeout},
+            from lucy.llm.resilient import ResilientChatOllama
+
+            def options(name: str) -> dict:
+                model, _, host = name.partition("@")  # "llama3.2" or "llama3.2@http://pc:11434"
+                return {
+                    "model": model,
+                    "base_url": host or settings.ollama_host,
+                    "temperature": settings.temperature,
+                    "num_predict": settings.max_tokens,
+                    "num_ctx": settings.context_window,
+                    "client_kwargs": {"timeout": settings.timeout},
+                }
+
+            return ResilientChatOllama(
+                **options(settings.model),
+                fallbacks=[ChatOllama(**options(name)) for name in settings.fallback_models],
+                waits=settings.model_retry_waits,
             )
         # To add a hosted provider later:
         #   1. `uv add langchain-anthropic`

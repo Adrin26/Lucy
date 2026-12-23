@@ -6,23 +6,22 @@ Model qwen2.5:7b · 2026-12-23 · dev set, 47 cases
 
 | Score | Before | Now | Change |
 |---|---|---|---|
-| cases passed | 37/40 | 45/47 (96%) | +3% |
-| route | 39/40 | 46/47 (98%) | = |
-| tools | 11/11 | 15/15 (100%) | = |
-| changes | 39/40 | 47/47 (100%) | +3% |
-| approval | 14/14 | 15/15 (100%) | = |
-| answer | 17/18 | 17/18 (94%) | = |
+| cases passed | 45/47 | 46/47 (98%) | +2% |
+| route | 46/47 | 46/47 (98%) | = |
+| tools | 15/15 | 15/15 (100%) | = |
+| changes | 47/47 | 47/47 (100%) | = |
+| approval | 15/15 | 15/15 (100%) | = |
+| answer | 16/18 | 17/18 (94%) | +6% |
 | retrieval | 10/10 | 10/10 (100%) | = |
-| judge: correct | 11/12 | 11/12 (92%) | = |
-| judge: faithful | 5/7 | 5/7 (71%) | = |
-| median seconds per case | 5.2 s | 3.52 s | -32% |
-| median tokens per case | 2848 | 2978 | +5% |
+| judge: correct | 11/12 | 12/12 (100%) | +8% |
+| judge: faithful | 6/8 | 6/8 (75%) | = |
+| median seconds per case | 5.32 s | 5.13 s | -4% |
+| median tokens per case | 2988 | 3126 | +5% |
 
 Got worse: none
 
-Got better: follow-time
+Got better: research-weather-dry
 
 ## Cases that fail
 
-- **research-weather-dry** (answer): research → According to the weather forecast, it is expected to rain in Kuala Lumpur on Sunday with a 40% chance and 1.0 mm of rain.
-- **follow-notes** (route): notes+chat → The budget for the Penang trip is about RM800 in total (source: knowledge/penang-trip.md · Penang trip (January 2027)). The budget for the Penang trip is about 
+- **multi-tyre-lunch** (route, answer): research+apps → I don't have access to your vehicle's tyre pressure. You can check it using a tyre pressure gauge or a built-in tyre pressure monitoring system if your vehicle 

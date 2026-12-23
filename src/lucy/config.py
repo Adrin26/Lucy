@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -66,6 +66,30 @@ class Settings(BaseSettings):
     trace: bool = True
     # Delete traces after this many days: they contain your messages as plain text.
     trace_days: int = Field(default=30, gt=0)
+
+    # ---- Phase 9: the service (lucy serve) ----
+    # Empty = SQLite in data_dir. For example postgresql://lucy:...@localhost:5432/lucy
+    database_url: SecretStr | None = None
+    # Empty = an embedded index in data_dir, for one process.
+    qdrant_url: str | None = None
+    # Empty = limits and locks in memory, for one process.
+    redis_url: SecretStr | None = None
+    # Signs the login tokens. At least 32 random characters.
+    jwt_secret: SecretStr | None = None
+    token_minutes: int = Field(default=60, gt=0)
+    # Limits per user, so one person (or a stuck script) cannot use up everything.
+    requests_per_minute: int = Field(default=20, gt=0)
+    tokens_per_day: int = Field(default=500_000, gt=0)
+    # Model runs at the same time, for all users. More only makes one GPU slower.
+    max_runs: int = Field(default=2, gt=0)
+    # Stop a run between two steps after this many seconds.
+    run_timeout: float = Field(default=300.0, gt=0)
+    # Users whose Lucy stays open (each has a calendar process of about 60 MB).
+    max_open_users: int = Field(default=8, gt=0)
+    # When the main model fails: other Ollama models, "name" or "name@http://host:11434".
+    fallback_models: list[str] = []
+    # Seconds to wait before the 2nd, 3rd... try of a model that does not answer.
+    model_retry_waits: list[float] = [0.5, 2.0]
 
     @property
     def qdrant_path(self) -> Path:

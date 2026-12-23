@@ -4,13 +4,13 @@ Double booking is refused inside the same transaction that saves the event, so b
 the same slot twice (a retry, a replay) fails instead of making a duplicate.
 """
 
-import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from lucy.config import Settings, get_settings
+from lucy.db import open_db
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS events (
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS events (
     user_id TEXT NOT NULL,
     title TEXT NOT NULL,
     start TEXT NOT NULL,
-    end TEXT NOT NULL,
+    "end" TEXT NOT NULL,  -- quoted: a reserved word in Postgres
     attendees TEXT NOT NULL DEFAULT ''
 );
 """
@@ -46,15 +46,14 @@ def _iso(moment: datetime) -> str:
 
 
 class CalendarStore:
-    def __init__(self, conn: sqlite3.Connection, user_id: str):
-        self.conn, self.user_id = conn, user_id
-        conn.row_factory = sqlite3.Row
-        conn.executescript(_SCHEMA)
+    def __init__(self, db, user_id: str):
+        self.db, self.user_id = db, user_id
+        db.create(_SCHEMA)
 
     def between(self, start: datetime, end: datetime) -> list[Event]:
         """Events that overlap [start, end)."""
-        rows = self.conn.execute(
-            "SELECT * FROM events WHERE user_id = ? AND start < ? AND end > ? ORDER BY start",
+        rows = self.db.execute(
+            'SELECT * FROM events WHERE user_id = ? AND start < ? AND "end" > ? ORDER BY start',
             (self.user_id, _iso(end), _iso(start)),
         )
         return [
@@ -97,33 +96,32 @@ class CalendarStore:
         if start < now:
             raise CalendarError(f"{start:%Y-%m-%d %H:%M} is in the past")
         end = start + timedelta(minutes=minutes)
-        # BEGIN IMMEDIATE takes the write lock first, so no other process can book
-        # the slot between the check and the insert.
-        self.conn.execute("BEGIN IMMEDIATE")
-        with self.conn:
+        # One booking at a time per user, so no other process can book the slot between
+        # the check and the insert.
+        with self.db.transaction(f"calendar {self.user_id}"):
             if clash := self.between(start, end):
                 raise CalendarError(f"that time is taken by {clash[0]}")
-            cur = self.conn.execute(
-                "INSERT INTO events (user_id, title, start, end, attendees) VALUES (?, ?, ?, ?, ?)",
+            cur = self.db.execute(
+                'INSERT INTO events (user_id, title, start, "end", attendees)'
+                " VALUES (?, ?, ?, ?, ?) RETURNING id",
                 (self.user_id, title, _iso(start), _iso(end), attendees.strip()),
             )
-        return Event(cur.lastrowid, title, start, end, attendees.strip())
+        return Event(cur.fetchone()["id"], title, start, end, attendees.strip())
 
     def cancel(self, event_id: int) -> None:
-        with self.conn:
-            cur = self.conn.execute(
-                "DELETE FROM events WHERE id = ? AND user_id = ?", (event_id, self.user_id)
-            )
+        cur = self.db.execute(
+            "DELETE FROM events WHERE id = ? AND user_id = ?", (event_id, self.user_id)
+        )
         if cur.rowcount == 0:
             raise CalendarError(f"there is no event #{event_id}")
 
 
 @contextmanager
-def open_calendar(settings: Settings | None = None) -> Iterator[CalendarStore]:
+def open_calendar(settings: Settings | None = None, db=None) -> Iterator[CalendarStore]:
+    """`db`: use an open database (the service shares one between all users)."""
     settings = settings or get_settings()
-    settings.data_dir.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(settings.db_path, check_same_thread=False)
-    try:
-        yield CalendarStore(conn, settings.user_id)
-    finally:
-        conn.close()
+    if db is not None:
+        yield CalendarStore(db, settings.user_id)
+        return
+    with open_db(settings, size=2) as own:
+        yield CalendarStore(own, settings.user_id)

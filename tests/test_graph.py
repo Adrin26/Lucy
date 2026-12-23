@@ -224,7 +224,7 @@ def test_apply_is_idempotent(settings):
 def test_tasks_are_per_user(settings):
     with open_tasks(settings) as mine:
         mine.apply(TaskAction(kind="create", title="Mine"), "k")
-        other = TaskStore(mine.conn, "someone-else")
+        other = TaskStore(mine.db, "someone-else")
         assert other.list_tasks() == []
         assert other.apply(TaskAction(kind="delete", task_id=1), "k2")["ok"] is False
 

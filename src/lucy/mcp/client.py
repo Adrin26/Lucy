@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import TextIO
 
 from dotenv import dotenv_values
-from langchain_core.tools import BaseTool, StructuredTool
+from langchain_core.tools import BaseTool, StructuredTool, ToolException
 from langchain_mcp_adapters.sessions import create_session
 from langchain_mcp_adapters.tools import load_mcp_tools
 from mcp import ClientSession, StdioServerParameters
@@ -75,6 +75,10 @@ def builtin_servers(settings: Settings) -> dict[str, ServerConfig]:
         "LUCY_DATA_DIR": str(settings.data_dir.resolve()),
         "LUCY_USER_ID": settings.user_id,
     }
+    if settings.database_url:
+        env["LUCY_DATABASE_URL"] = settings.database_url.get_secret_value()
+    if zone := os.environ.get("TZ"):  # the server must have the same local time
+        env["TZ"] = zone
     if fake := os.environ.get("LUCY_FAKE_NOW"):  # evals: the server needs the same clock
         env["LUCY_FAKE_NOW"] = fake
     return {
@@ -195,7 +199,9 @@ class _Loop:
         self.thread.join(timeout=5)
 
 
-def sync_tool(tool: BaseTool, loop: _Loop, timeout: float, writes: bool) -> BaseTool:
+def sync_tool(
+    tool: BaseTool, loop: _Loop, timeout: float, writes: bool, app: App | None = None
+) -> BaseTool:
     """Wrap an async MCP tool so the sync graph can call it. Failures become text the
     model can read, never exceptions that kill the run."""
 
@@ -205,6 +211,8 @@ def sync_tool(tool: BaseTool, loop: _Loop, timeout: float, writes: bool) -> Base
             return to_text(future.result(timeout))
         except Exception as e:  # noqa: BLE001 - any server failure is reported as text
             future.cancel()
+            if app and not isinstance(e, ToolException):  # not the tool's own "no": the
+                app.error = _reason(e)  # connection is broken, so the service opens a new one
             if writes:
                 # The request may have arrived before the connection failed.
                 return (
@@ -263,7 +271,7 @@ def open_apps(
             for tool_name in names:
                 if tool_name in by_name:
                     wrapped = sync_tool(
-                        by_name[tool_name], loop, settings.mcp_call_timeout, kind == "write"
+                        by_name[tool_name], loop, settings.mcp_call_timeout, kind == "write", app
                     )
                     getattr(app, kind).append(wrapped)
                 else:

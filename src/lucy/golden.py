@@ -95,12 +95,12 @@ class World:
         from lucy.memory import long_term
         from lucy.tasks.store import TaskAction
 
-        conn = self.lucy.tasks.conn
-        self.calendar = CalendarStore(conn, USER)
-        with conn:
+        db = self.lucy.tasks.db
+        self.calendar = CalendarStore(db, USER)
+        with db.transaction():
             for table in ("tasks", "applied_ops", "events"):
-                conn.execute(f"DELETE FROM {table}")
-            conn.execute("DELETE FROM sqlite_sequence WHERE name IN ('tasks', 'events')")
+                db.execute(f"DELETE FROM {table}")
+            db.execute("DELETE FROM sqlite_sequence WHERE name IN ('tasks', 'events')")
         for n, (title, due, remind) in enumerate(TASKS):
             action = TaskAction(kind="create", title=title, due=due, remind_on=remind)
             self.lucy.tasks.apply(action, f"setup-{n}")
@@ -317,7 +317,7 @@ def load(name: str) -> list[dict]:
 def run(cases: list[dict], settings: Settings, *, jobs: int = 2, judged: bool = True) -> dict:
     """Run the cases in `jobs` separate Lucys at the same time. Results are independent of
     the number of jobs: no world is shared, and every case starts from the same state."""
-    from lucy.cli import open_lucy
+    from lucy.assemble import open_lucy
     from lucy.knowledge.index import open_knowledge
     from lucy.llm.models import get_chat_model
 
@@ -430,7 +430,14 @@ def failures(report: dict) -> str:
 
 # Files that decide how Lucy behaves. The CLI, traces and evals do not.
 BEHAVIOUR = ("prompts", "graph", "agents", "tools", "memory", "knowledge", "tasks", "mcp")
-SINGLE_FILES = ("config.py", "dates.py", "llm/models.py", "calendar/store.py")
+SINGLE_FILES = (
+    "config.py",
+    "dates.py",
+    "assemble.py",
+    "llm/models.py",
+    "llm/resilient.py",
+    "calendar/store.py",
+)
 
 
 def fingerprint() -> str:

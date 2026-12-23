@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 8 (evaluation and observability) · notes in [docs/learn](docs/learn/)
+**Current phase:** 9 (production backend) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -94,6 +94,18 @@ Put your own notes in `knowledge/` (git-ignored) or ingest any folder. Close
 
 Conversations, memories, tasks and the vector index are saved in `data/` (git-ignored).
 
+As a service, for several people (Docker; see docs/learn/phase-9-production-backend.md for the two
+secrets it needs in `.env`):
+
+```powershell
+docker compose up -d --build
+docker compose exec api lucy users add yourname   # then open http://localhost:8400/docs
+docker compose logs -f api
+docker compose down                               # stops it; your data stays in the volumes
+```
+
+Or without Docker, with SQLite: `uv run lucy users add yourname`, then `uv run lucy serve`.
+
 Earlier phases (kept for learning):
 
 ```powershell
@@ -116,6 +128,7 @@ Add `--json` to `summarize` / `todo` for raw JSON.
 ```powershell
 uv run pytest              # unit tests, no model needed
 uv run pytest -m live      # live tests against Ollama
+# also on Postgres and Redis (CI does this): set LUCY_TEST_DATABASE_URL and LUCY_TEST_REDIS_URL
 uv run ruff check .
 uv run ruff format .
 ```
@@ -153,6 +166,11 @@ src/lucy/
 ├── evals.py          # Phase 7-8: eval commands (sets in evals/)
 ├── golden.py         # Phase 8: whole requests in a fixed world, scores, judge, CI gate
 ├── tracing.py        # Phase 8: local traces of every run
+├── assemble.py       # opens and connects all parts
+├── api/              # Phase 9: HTTP service: logins, limits, runs, JSON logs
+├── db.py             # Phase 9: one interface for SQLite and Postgres
+├── jobs.py           # Phase 9: background jobs
+├── llm/resilient.py  # Phase 9: retry, fallback model, circuit breaker
 ├── mcp/              # Phase 6: MCP client (policy) and Lucy's own MCP server
 ├── calendar/         # Phase 6: local calendar (SQLite)
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)

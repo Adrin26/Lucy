@@ -110,6 +110,20 @@ def resume(graph, decision: dict, *, thread_id: str, user_id: str, on_node=None)
     return _stream(graph, payload, _config(thread_id), thread_id, user_id, on_node)
 
 
+def unfinished(graph, thread_id: str) -> str | None:
+    """The user's message, if a run stopped in the middle (an outage, a restart, a timeout)."""
+    state = graph.get_state(_config(thread_id))
+    if not state.next or state.interrupts:
+        return None
+    asked = [m for m in state.values.get("messages", []) if isinstance(m, HumanMessage)]
+    return str(asked[-1].content) if asked else None
+
+
+def carry_on(graph, *, thread_id: str, user_id: str, on_node=None) -> Turn:
+    """Continue an unfinished run from its last saved step. Finished steps do not run again."""
+    return _stream(graph, None, _config(thread_id), thread_id, user_id, on_node)
+
+
 def history(graph, thread_id: str, limit: int = 30) -> list[dict]:
     """Checkpoints of a thread, newest first: id, step, message count, what runs next."""
     rows = []

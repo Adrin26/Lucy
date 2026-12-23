@@ -1,0 +1,79 @@
+# The whole service: docker compose up -d --build
+# Put two secrets in .env first (docs/learn/phase-9-production-backend.md, section 2).
+# Ollama is not in here: it runs on your computer, with the graphics card.
+name: lucy
+
+x-lucy: &lucy
+  build: .
+  image: lucy:local
+  restart: unless-stopped
+  init: true
+  environment:
+    LUCY_JWT_SECRET: ${LUCY_JWT_SECRET:?put LUCY_JWT_SECRET in .env}
+    LUCY_DATABASE_URL: postgresql://lucy:${LUCY_DB_PASSWORD:?put LUCY_DB_PASSWORD in .env}@postgres:5432/lucy
+    LUCY_REDIS_URL: redis://redis:6379/0
+    LUCY_QDRANT_URL: http://qdrant:6333
+    LUCY_OLLAMA_HOST: ${LUCY_DOCKER_OLLAMA_HOST:-http://host.docker.internal:11434}
+    LUCY_MODEL: ${LUCY_MODEL:-qwen2.5:7b}
+    LUCY_FALLBACK_MODELS: ${LUCY_FALLBACK_MODELS:-["llama3.2:latest"]}
+    TZ: ${LUCY_TZ:-Asia/Kuala_Lumpur}
+  extra_hosts: ["host.docker.internal:host-gateway"] # needed on Linux
+  volumes: [data:/data]
+  depends_on:
+    postgres: { condition: service_healthy }
+    redis: { condition: service_healthy }
+    qdrant: { condition: service_started }
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  api:
+    <<: *lucy
+    # 127.0.0.1: only this computer. For other computers, put a proxy with HTTPS in front.
+    ports: ["127.0.0.1:${LUCY_PORT:-8400}:8400"]
+    stop_grace_period: 60s # running answers may finish
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8400/health/ready', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      start_period: 40s
+
+  worker:
+    <<: *lucy
+    command: ["lucy", "worker"]
+    stop_grace_period: 60s
+
+  # No ports for these three: only the containers above can reach them.
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lucy
+      POSTGRES_PASSWORD: ${LUCY_DB_PASSWORD}
+      POSTGRES_DB: lucy
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lucy -d lucy"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis: # only counters and locks: nothing is lost when it restarts
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--maxmemory", "64mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.5
+    restart: unless-stopped
+    volumes: [qdrant:/qdrant/storage]
+
+volumes:
+  data:
+  postgres:
+  qdrant:

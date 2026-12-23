@@ -131,7 +131,9 @@ def build_graph(
         return {"messages": [combine(state["done"])]}
 
     g = StateGraph(LucyState, context_schema=LucyContext)
-    g.add_node("supervisor", supervisor, retry_policy=RetryPolicy(max_attempts=3))
+    # The model retries by itself: do not multiply its waits during an outage.
+    retry = RetryPolicy(max_attempts=3, retry_on=lambda e: not isinstance(e, ConnectionError))
+    g.add_node("supervisor", supervisor, retry_policy=retry)
     for name in NAMES:
         # No retry policy: a specialist may have written something before failing.
         g.add_node(name, make_node(name))

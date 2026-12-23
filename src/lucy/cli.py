@@ -8,20 +8,22 @@ uv run lucy todo "messy notes"       # structured to-do list
 uv run lucy assistant                # main assistant: tools, notes, tasks, apps
 uv run lucy apps                     # connected apps (MCP) and their permissions
 uv run lucy calendar                 # upcoming events
+uv run lucy serve                    # Phase 9: the HTTP service
+uv run lucy worker                   # background jobs, for more than one process
+uv run lucy users add NAME           # give somebody a login
 """
 
 import argparse
 import sys
 from collections.abc import Callable
-from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
 
 import ollama
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from pydantic import BaseModel
 
+from lucy.assemble import open_lucy
 from lucy.chains import build_chat_chain, build_summarize_chain, build_todo_chain
 from lucy.config import get_settings
 from lucy.knowledge.index import KnowledgeBaseBusyError
@@ -158,49 +160,6 @@ def cmd_agent(args: argparse.Namespace) -> None:
         print()
         # Keep only the question and final answer; tool chatter would fill the context.
         history += [HumanMessage(user), AIMessage(answer)]
-
-
-@contextmanager
-def open_lucy(settings=None, connect: bool = True, research_tools=None):
-    """Open everything the graph needs and build it. `connect=False` skips the app
-    connections, for commands that only read saved data. The evals replace the
-    `research_tools`, so that the weather is the same in every eval run."""
-    from lucy.graph.build import build_graph
-    from lucy.knowledge.index import open_knowledge
-    from lucy.knowledge.tool import make_knowledge_tool
-    from lucy.mcp.client import open_apps
-    from lucy.memory.storage import open_memory
-    from lucy.tasks.store import open_tasks
-    from lucy.tools import ALL_TOOLS
-    from lucy.tracing import open_traces
-
-    settings = settings or get_settings()
-    with (
-        open_traces(settings) as traces,
-        open_memory(settings) as memory,
-        open_knowledge(settings) as kb,
-        open_tasks(settings) as tasks,
-        open_apps(settings, None if connect else {}) as apps,
-    ):
-        for app in apps:
-            if app.error:
-                print(f"(App '{app.name}' is not connected: {app.error})", file=sys.stderr)
-        graph = build_graph(
-            get_chat_model(settings),
-            structured_model=get_chat_model(settings.model_copy(update={"temperature": 0})),
-            memory=memory,
-            tasks=tasks,
-            tools=ALL_TOOLS if research_tools is None else research_tools,
-            kb=kb,
-            kb_tool=make_knowledge_tool(kb),
-            apps=apps,
-            settings=settings,
-        )
-        if settings.trace:  # every run of this graph reports its steps to the tracer
-            graph = graph.with_config(callbacks=[traces.tracer])
-        yield SimpleNamespace(
-            graph=graph, memory=memory, kb=kb, tasks=tasks, apps=apps, traces=traces
-        )
 
 
 def _ask_approval(approval: dict) -> dict | None:
@@ -511,6 +470,72 @@ def cmd_kb(args: argparse.Namespace) -> None:
 # ---------- entry point ----------
 
 
+def cmd_serve(args: argparse.Namespace) -> None:
+    import uvicorn
+
+    from lucy.api.app import create_app
+    from lucy.api.logs import setup_logs
+
+    settings = get_settings()
+    secret = settings.jwt_secret.get_secret_value() if settings.jwt_secret else ""
+    if len(secret) < 32:
+        raise SystemExit(
+            "LUCY_JWT_SECRET needs at least 32 random characters. Make one and put it in .env:\n"
+            '  uv run python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
+    setup_logs()
+    uvicorn.run(
+        create_app(settings),
+        host=args.host,
+        port=args.port,
+        log_config=None,
+        timeout_graceful_shutdown=50,  # let the running answers finish
+    )
+
+
+def cmd_worker(args: argparse.Namespace) -> None:
+    import signal
+    import threading
+
+    from lucy.api.logs import setup_logs
+    from lucy.api.service import ingest_alone
+    from lucy.db import open_db
+    from lucy.jobs import Jobs, work
+
+    settings = get_settings()
+    if not (settings.database_url and settings.qdrant_url):
+        raise SystemExit("Without Postgres and Qdrant, `lucy serve` runs the jobs itself.")
+    setup_logs()
+    stop = threading.Event()
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, lambda *_: stop.set())
+    with open_db(settings, size=2) as db:
+        work(Jobs(db), {"ingest": lambda job: ingest_alone(settings, job.user_id)}, stop)
+
+
+def cmd_users(args: argparse.Namespace) -> None:
+    from getpass import getpass
+
+    from lucy.api.users import UserError, Users
+    from lucy.db import open_db
+
+    with open_db(size=1) as db:
+        users = Users(db)
+        if args.action == "list":
+            print("\n".join(users.names()) or "(no users yet)")
+            return
+        if not args.name:
+            raise SystemExit("Give a name.")
+        password = getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline().strip()
+        if sys.stdin.isatty() and getpass("Again: ") != password:
+            raise SystemExit("The passwords are different.")
+        try:
+            (users.add if args.action == "add" else users.set_password)(args.name, password)
+        except UserError as e:
+            raise SystemExit(f"Not saved: {e}.") from None
+        print("Saved.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="lucy", description="Lucy, your personal assistant.")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -596,6 +621,18 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("mcp-server", help="share Lucy's calendar and tasks over MCP").set_defaults(
         func=cmd_mcp_server
     )
+
+    p = sub.add_parser("serve", help="run Lucy as an HTTP service")
+    p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 = reachable from other computers")
+    p.add_argument("--port", type=int, default=8400)
+    p.set_defaults(func=cmd_serve)
+
+    sub.add_parser("worker", help="run background jobs").set_defaults(func=cmd_worker)
+
+    p = sub.add_parser("users", help="logins for the service: add, password, list")
+    p.add_argument("action", choices=["add", "password", "list"])
+    p.add_argument("name", nargs="?")
+    p.set_defaults(func=cmd_users)
 
     p = sub.add_parser("kb", help="knowledge base: ingest, search, stats, clear")
     p.add_argument("action", choices=["ingest", "search", "stats", "clear"])

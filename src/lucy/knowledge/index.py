@@ -6,9 +6,12 @@ how the client is created.
 """
 
 import hashlib
+import threading
+import time
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from langchain_core.documents import Document
@@ -23,6 +26,7 @@ from lucy.knowledge.hybrid import bm25_rank, reciprocal_rank_fusion
 from lucy.knowledge.loaders import discover, load_file
 
 COLLECTION = "knowledge"
+CORPUS_SECONDS = 15
 
 
 class KnowledgeBaseBusyError(RuntimeError):
@@ -64,19 +68,30 @@ def _source_filter(source: str) -> models.Filter:
 class KnowledgeBase:
     def __init__(self, client: QdrantClient, embeddings: Embeddings, settings: Settings):
         self.client, self.embeddings, self.settings = client, embeddings, settings
-        self._ensure_collection()
-        self.store = QdrantVectorStore(client, COLLECTION, embeddings)
+        # On a shared server every user has a collection of their own.
+        self.shared = settings.qdrant_url is not None
+        self.collection = f"{COLLECTION}_{settings.user_id}" if self.shared else COLLECTION
         self._corpus: list[Document] | None = None  # cache for BM25
+        self._read_at = 0.0
+        # The embedded index is not safe for two threads at once; a server is.
+        self._lock = nullcontext() if self.shared else threading.RLock()
 
     # ---------- setup ----------
 
+    @cached_property
+    def store(self) -> QdrantVectorStore:
+        """Made on first use, because it needs the embedding model. So a user without notes
+        can use Lucy, and see their tasks, while the model server is down."""
+        self._ensure_collection()
+        return QdrantVectorStore(self.client, self.collection, self.embeddings)
+
     def _ensure_collection(self) -> None:
-        if self.client.collection_exists(COLLECTION):
+        if self.client.collection_exists(self.collection):
             return
         # The vector size depends on the embedding model: ask it once.
         size = len(self.embeddings.embed_query("size probe"))
         self.client.create_collection(
-            COLLECTION,
+            self.collection,
             vectors_config=models.VectorParams(size=size, distance=models.Distance.COSINE),
         )
 
@@ -89,6 +104,10 @@ class KnowledgeBase:
     def ingest(self, root: Path) -> IngestReport:
         """Add new files, re-index changed files, drop deleted files. Unchanged
         files are skipped, so re-running is cheap (incremental ingest)."""
+        with self._lock:
+            return self._ingest(root)
+
+    def _ingest(self, root: Path) -> IngestReport:
         root = root.resolve()
         base = root.parent if root.is_file() else root
         prefix = f"{base.name}/"
@@ -104,7 +123,7 @@ class KnowledgeBase:
                 report.unchanged.append(source)
                 continue
             if source in known:
-                self.client.delete(COLLECTION, points_selector=_source_filter(source))
+                self.client.delete(self.collection, points_selector=_source_filter(source))
             chunks = split_documents(
                 load_file(path, source), self.settings.chunk_size, self.settings.chunk_overlap
             )
@@ -118,7 +137,7 @@ class KnowledgeBase:
         if root.is_dir():  # a file that was deleted from the folder leaves the index too
             for source in known:
                 if source.startswith(prefix) and source not in seen:
-                    self.client.delete(COLLECTION, points_selector=_source_filter(source))
+                    self.client.delete(self.collection, points_selector=_source_filter(source))
                     report.removed.append(source)
 
         self._corpus = None
@@ -127,11 +146,13 @@ class KnowledgeBase:
     # ---------- read ----------
 
     def all_chunks(self) -> list[Document]:
-        if self._corpus is None:
+        # On a server, the worker process may have added files: read again after a while.
+        old = self.shared and time.monotonic() - self._read_at > CORPUS_SECONDS
+        if self._corpus is None or old:
             docs, offset = [], None
-            while True:
+            while self.client.collection_exists(self.collection):
                 points, offset = self.client.scroll(
-                    COLLECTION, limit=256, offset=offset, with_payload=True
+                    self.collection, limit=256, offset=offset, with_payload=True
                 )
                 docs += [
                     Document(
@@ -141,7 +162,7 @@ class KnowledgeBase:
                 ]
                 if offset is None:
                     break
-            self._corpus = docs
+            self._corpus, self._read_at = docs, time.monotonic()
         return self._corpus
 
     def stats(self) -> dict[str, int]:
@@ -149,10 +170,12 @@ class KnowledgeBase:
         return {"files": len({d.metadata["source"] for d in chunks}), "chunks": len(chunks)}
 
     def clear(self) -> None:
+        if not self.client.collection_exists(self.collection):
+            return
         # Delete every point (an empty filter matches all). Deleting and recreating
         # the collection in Qdrant local mode brought the old points back.
         self.client.delete(
-            COLLECTION, points_selector=models.FilterSelector(filter=models.Filter())
+            self.collection, points_selector=models.FilterSelector(filter=models.Filter())
         )
         self._corpus = None
 
@@ -165,7 +188,10 @@ class KnowledgeBase:
         If neither search finds anything relevant, return [] so Lucy says
         "I couldn't find that in your notes" instead of guessing.
         """
-        k = k or self.settings.retrieve_k
+        with self._lock:
+            return self._search(query, k or self.settings.retrieve_k)
+
+    def _search(self, query: str, k: int) -> list[Hit]:
         if not self.all_chunks():
             return []
 
@@ -196,7 +222,11 @@ def open_knowledge(
     settings = settings or get_settings()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     try:
-        client = QdrantClient(path=str(settings.qdrant_path))
+        client = (
+            QdrantClient(url=settings.qdrant_url, timeout=20)
+            if settings.qdrant_url
+            else QdrantClient(path=str(settings.qdrant_path), force_disable_check_same_thread=True)
+        )
     except (RuntimeError, BlockingIOError) as e:
         raise KnowledgeBaseBusyError(
             "The knowledge base is open in another Lucy window. Close it and try again."
