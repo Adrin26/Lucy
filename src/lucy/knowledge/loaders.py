@@ -10,6 +10,10 @@ SUPPORTED = {".md", ".markdown", ".txt", ".pdf"}
 # Folders that hold app settings, not notes (Obsidian, git, editors).
 SKIP_DIRS = {".obsidian", ".git", ".trash", ".venv", "node_modules", "__pycache__"}
 
+# A file from somebody else can be made to fill the memory.
+MAX_PAGES = 1000
+MAX_CHARS = 5_000_000
+
 _FRONTMATTER = re.compile(r"\A---\s*\n.*?\n---\s*\n", re.S)
 _WIKILINK = re.compile(r"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]")  # [[Page]] or [[Page|label]]
 
@@ -41,12 +45,14 @@ def load_file(path: Path, source: str) -> list[Document]:
 
         docs = []
         for number, page in enumerate(PdfReader(path).pages, 1):
+            if number > MAX_PAGES or sum(len(d.page_content) for d in docs) > MAX_CHARS:
+                break
             text = (page.extract_text() or "").strip()
             if text:  # scanned PDFs have no text layer (OCR is out of scope)
                 docs.append(Document(text, metadata={"source": source, "page": number}))
         return docs
 
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = path.read_text(encoding="utf-8", errors="replace")[:MAX_CHARS]
     if suffix in (".md", ".markdown"):
         text = clean_markdown(text)
     return [Document(text, metadata={"source": source})] if text.strip() else []

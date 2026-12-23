@@ -18,7 +18,7 @@ _NUDGE = (
 )
 # "Noted.", "I've noted that", "I'll keep that in mind"; not "I have not saved it".
 _CLAIM = re.compile(
-    r"^\W*(duly )?noted\b"
+    r"^\W*(duly )?(noted|remembered|saved)\b"
     r"|\b(i've|i have|i'll|i will|has been|have been|is now)\s+(?!not\b|never\b)(\w+\s+)?"
     r"(noted|saved|stored|recorded|remember|remembered|forget|forgot|forgotten|removed|deleted"
     r"|updated|keep (that|this|it) in mind|made a note)\b",

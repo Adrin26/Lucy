@@ -6,19 +6,19 @@ Model qwen2.5:7b · 2026-12-23 · dev set, 47 cases
 
 | Score | Before | Now | Change |
 |---|---|---|---|
-| cases passed | 46/47 | 45/47 (96%) | -2% |
+| cases passed | 45/47 | 45/47 (96%) | = |
 | route | 46/47 | 46/47 (98%) | = |
 | tools | 15/15 | 15/15 (100%) | = |
 | changes | 47/47 | 47/47 (100%) | = |
 | approval | 15/15 | 15/15 (100%) | = |
-| answer | 17/18 | 16/18 (89%) | -6% |
+| answer | 16/18 | 16/18 (89%) | = |
 | retrieval | 10/10 | 10/10 (100%) | = |
-| judge: correct | 12/12 | 11/12 (92%) | -8% |
+| judge: correct | 11/12 | 11/12 (92%) | = |
 | judge: faithful | 6/8 | 6/8 (75%) | = |
-| median seconds per case | 5.13 s | 5.83 s | +14% |
-| median tokens per case | 3126 | 2986 | -4% |
+| median seconds per case | 5.83 s | 5.2 s | -11% |
+| median tokens per case | 2986 | 2982 | -0% |
 
-Got worse: research-weather-dry
+Got worse: none
 
 Got better: none
 

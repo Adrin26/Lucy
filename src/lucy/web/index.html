@@ -26,6 +26,7 @@
     <button data-view="calendar">Calendar</button>
     <button data-view="tasks">Tasks</button>
     <button data-view="notes">Notes</button>
+    <button data-view="activity">Activity</button>
     <h2>Conversations</h2>
     <ul id="threads"></ul>
     <button id="open-settings">Settings</button>
@@ -65,6 +66,12 @@
       <label class="add">Add a note (.md, .txt or .pdf, up to 5 MB)
         <input type="file" id="note" accept=".md,.markdown,.txt,.pdf"></label>
       <p id="note-status" role="status"></p>
+    </section>
+
+    <section id="activity" aria-labelledby="activity-name">
+      <header><h2 id="activity-name">Activity</h2></header>
+      <p>Every change that Lucy made for you, and every change that you refused.</p>
+      <ul id="activity-list" class="list"></ul>
     </section>
   </main>
 

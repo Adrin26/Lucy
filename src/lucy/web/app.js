@@ -460,6 +460,18 @@ async function showNotes() {
   }) : [make("li", { className: "none", textContent: "No notes yet." })]));
 }
 
+// ---------- activity ----------
+
+async function showActivity() {
+  const lines = await get("/activity");
+  const time = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" };
+  $("activity-list").replaceChildren(...(lines.length ? lines.map((a) =>
+    make("li", { className: a.result.startsWith("refused") ? "refused" : "" },
+      make("span", {}, a.action, make("small", { textContent: a.result })),
+      make("span", { className: "when", textContent: new Date(a.at).toLocaleString("en-GB", time) })))
+    : [make("li", { className: "none", textContent: "Nothing yet." })]));
+}
+
 // ---------- what Lucy sends by herself ----------
 
 // The first paragraph of a briefing is Lucy's own sentence, if it is not a list. The rest is on
@@ -524,7 +536,7 @@ async function jobDone(id) {
 }
 
 const wrong = (e) => { if (e.status !== 401) say(e.message, true); };
-const PAGES = { calendar: showWeek, tasks: showTasks, notes: showNotes };
+const PAGES = { calendar: showWeek, tasks: showTasks, notes: showNotes, activity: showActivity };
 async function shown() { // today first: the other pages need its date
   await showToday();
   await Promise.all([showNotices(), PAGES[$("app").dataset.view]?.()]);
@@ -610,7 +622,7 @@ function view(name) {
   $("app").dataset.view = name;
   for (const b of document.querySelectorAll("button[data-view]")) {
     // On a phone, Tasks and Notes are behind "More".
-    const mine = b.dataset.view === name || (b.dataset.view === "more" && ["tasks", "notes"].includes(name));
+    const mine = b.dataset.view === name || (b.dataset.view === "more" && ["tasks", "notes", "activity"].includes(name));
     if (mine) b.setAttribute("aria-current", "page");
     else b.removeAttribute("aria-current");
   }

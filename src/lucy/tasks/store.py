@@ -14,6 +14,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from lucy.audit import Audit
 from lucy.config import Settings, get_settings
 from lucy.db import open_db
 
@@ -102,6 +103,7 @@ class TaskStore:
     def __init__(self, db, user_id: str):
         self.db, self.user_id = db, user_id
         db.create(_SCHEMA)
+        self.audit = Audit(db, user_id)
 
     # ---------- read (safe, no approval needed) ----------
 
@@ -134,7 +136,11 @@ class TaskStore:
             ).fetchone()
             if done:
                 return json.loads(done["result"]) | {"replayed": True}
+            before = {t.id: t for t in self.list_tasks(include_done=True)}
             result = self._apply(action, now)
+            # In the same transaction: no change without its line, and no line without a change.
+            by = " (you, on the page)" if op_key.startswith("page ") else ""
+            self.audit.add(describe(action, before) + by, result.get("error") or "done")
             self.db.execute(
                 "INSERT INTO applied_ops (op_key, result, applied) VALUES (?, ?, ?)",
                 (op_key, json.dumps(result), now),

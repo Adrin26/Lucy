@@ -42,7 +42,7 @@ works at every step.
 - [x] Phase 8: Evaluation and observability (held-out 85%; local traces instead of Langfuse, own requests still to add: see docs/learn/phase-8-evaluation-and-observability.md)
 - [x] Phase 9: Production backend (own retry and fallback instead of LiteLLM; Qdrant instead of pgvector: see docs/learn/phase-9-production-backend.md)
 - [x] Phase 10: Interfaces and proactivity (own web page instead of Next.js, Telegram optional; no emails or voice: see docs/learn/phase-10-interfaces-and-proactivity.md)
-- [ ] Phase 11: Security and hardening
+- [x] Phase 11: Security and hardening (28 attack cases; own rules instead of Guardrails AI: see docs/learn/phase-11-security.md)
 - [ ] Phase 12: Deploy and operate
 
 ---

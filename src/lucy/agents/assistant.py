@@ -35,6 +35,7 @@ from lucy.memory import long_term
 from lucy.memory.storage import Memory
 from lucy.memory.tools import MEMORY_TOOLS, LucyContext
 from lucy.prompts import load_prompt
+from lucy.safety import REMINDER, report
 
 
 def build_system_prompt(
@@ -64,7 +65,7 @@ def build_system_prompt(
     if notes:
         prompt += (
             "\n\nNotes found automatically in the user's knowledge base for their latest "
-            f"message:\n\n{notes}\n\n"
+            f"message:\n\n{notes}\n\n{REMINDER}\n"
             "If these notes answer the question, answer from them and cite the source of "
             "every fact in brackets, e.g. (source: knowledge/car.md · My car > Details). "
             "Call search_knowledge for any part they do not cover."
@@ -104,7 +105,7 @@ def make_prompt_middleware(
             question = _latest_question(request.messages)
             if question not in cache:
                 cache[question] = format_hits(kb.search(question)) if question else ""
-            notes = cache[question]
+            notes = report(cache[question])
         task_list = None
         if tasks is not None:
             from lucy.tasks.store import format_tasks

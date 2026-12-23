@@ -265,6 +265,8 @@ class Telegram:
         method = request.url.path.split("/")[-1]
         if method == "sendMessage" and self.status == 200:
             self.sent.append(json.loads(request.content))
+            # Telegram must never open a link from an answer by itself.
+            assert self.sent[-1]["link_preview_options"] == {"is_disabled": True}
             self.new.set()
         return httpx.Response(self.status, json={"ok": True, "result": []})
 

@@ -66,7 +66,8 @@ label { display: grid; gap: .3rem; }
 .page { overflow-y: auto; padding: 2rem; }
 .page > section { display: none; max-width: 46rem; margin: 0 auto; }
 .app[data-view=today] #today, .app[data-view=calendar] #calendar,
-.app[data-view=tasks] #tasks, .app[data-view=notes] #notes { display: block; }
+.app[data-view=tasks] #tasks, .app[data-view=notes] #notes,
+.app[data-view=activity] #activity { display: block; }
 .app[data-view=calendar] .page > section { max-width: none; }
 /* Only Today needs its calendar column. The other pages take its place. */
 .app:not([data-view=today]) .page { grid-column: 2 / 4; }
@@ -93,7 +94,11 @@ label { display: grid; gap: .3rem; }
 .list .tick:hover::before { border-color: var(--act); background: color-mix(in srgb, var(--act) 25%, transparent); }
 .done li > span:first-of-type { color: var(--soft); text-decoration: line-through; }
 .none { color: var(--soft); margin-top: 1.5rem; }
-#notes p { color: var(--soft); margin-top: .35rem; }
+#notes p, #activity p { color: var(--soft); margin-top: .35rem; }
+.list small { display: block; color: var(--soft); font-size: .85rem; }
+.list .refused small { color: var(--late); }
+#activity .list { margin-top: 1rem; }
+#activity .list li { align-items: baseline; padding: .6rem 0; }
 #notes .add { margin-top: 1.5rem; }
 
 /* One hour is always the same height, so a long meeting looks long. */

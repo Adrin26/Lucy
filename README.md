@@ -65,11 +65,13 @@ Calendar and connected apps (MCP):
 uv run lucy assistant "Find a free slot Thursday and book 30 min with Ali"
 uv run lucy calendar                   # next 14 days (--days N)
 uv run lucy apps                       # connected apps and what each tool may do
+uv run lucy audit                      # everything Lucy changed for you, or was told not to
 ```
 
 To add an app, copy `mcp.example.json` to `mcp.json` (git-ignored). List the tools Lucy may
 use under `read` (run freely) or `write` (ask you first); all others stay hidden. Put tokens in
-`.env` and write them as `${NAME}`. The calendar is local: it sends no invitations.
+`.env` and write them as `${NAME}`. If an app changes a tool later, the tool is off until you
+accept it with `lucy apps --trust NAME`. The calendar is local: it sends no invitations.
 
 To use Lucy's calendar and tasks from Claude Code (run this in the project folder):
 
@@ -142,6 +144,7 @@ Changed a prompt, a model setting or agent code? Score it, and commit the new
 ```powershell
 uv run python -m lucy.evals golden          # 47 whole requests against the baseline, 2-3 minutes
 uv run python -m lucy.evals golden --save   # make it the new baseline
+uv run python -m lucy.evals attacks         # hidden orders in notes, pages and events
 ```
 
 More in [evals/README.md](evals/README.md).
@@ -174,6 +177,10 @@ src/lucy/
 ├── briefing.py       # Phase 10: morning briefing, reminders, the clock
 ├── web/              # Phase 10: the web page (HTML, CSS, JavaScript; no build)
 ├── telegram.py       # Phase 10: optional Telegram bot
+├── safety.py         # Phase 11: clean and sift outside text, hide secrets
+├── graph/protect.py  # Phase 11: memory approval, activity list, search check
+├── audit.py          # Phase 11: what Lucy changed
+├── attacks.py        # Phase 11: attack suite
 ├── db.py             # Phase 9: one interface for SQLite and Postgres
 ├── jobs.py           # Phase 9: background jobs
 ├── llm/resilient.py  # Phase 9: retry, fallback model, circuit breaker

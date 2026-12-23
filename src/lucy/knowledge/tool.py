@@ -4,11 +4,12 @@ from langchain_core.tools import BaseTool, tool
 
 from lucy.knowledge.chunking import cite
 from lucy.knowledge.index import Hit, KnowledgeBase
+from lucy.safety import REMINDER, outside
 
 
 def format_hits(hits: list[Hit]) -> str:
     return "\n\n".join(
-        f"[{n}] (source: {cite(h.document.metadata)})\n{h.document.page_content.strip()}"
+        f"[{n}] (source: {cite(h.document.metadata)})\n{outside(h.document.page_content.strip())}"
         for n, h in enumerate(hits, 1)
     )
 
@@ -31,7 +32,7 @@ def make_knowledge_tool(kb: KnowledgeBase) -> BaseTool:
         # in the system prompt.
         return (
             format_hits(hits)
-            + "\n\nAnswer only from these notes. After each fact, cite its source in "
+            + f"\n\n{REMINDER}\nAnswer only from these notes. After each fact, cite its source in "
             "brackets exactly as shown, e.g. (source: knowledge/car.md · My car > Details). "
             "If they do not answer the question, say so."
         )

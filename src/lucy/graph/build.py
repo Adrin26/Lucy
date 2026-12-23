@@ -15,14 +15,17 @@ from collections.abc import Callable, Sequence
 from datetime import date
 
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import AIMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
 from langgraph.types import RetryPolicy
 
 from lucy.config import Settings, get_settings
 from lucy.dates import local_today
 from lucy.graph.planner import conversation
+from lucy.graph.protect import user_words
 from lucy.graph.specialists import NAMES, build_specialists
 from lucy.graph.state import LucyState
 from lucy.graph.supervisor import (
@@ -39,6 +42,7 @@ from lucy.knowledge.index import KnowledgeBase
 from lucy.mcp.client import App
 from lucy.memory.storage import Memory
 from lucy.memory.tools import LucyContext
+from lucy.safety import REMOVED, reports
 from lucy.tasks.store import TaskStore
 
 # How many earlier plain turns a single-step specialist sees.
@@ -46,6 +50,9 @@ CONTEXT_TURNS = 6
 # Steps one specialist may take (each model call and each tool round counts). A graph
 # invoked inside a node does not inherit the caller's limit, so it is set here.
 SPECIALIST_STEP_LIMIT = 25
+# Their answers can repeat what somebody else wrote.
+READS_OUTSIDE = {"notes", "research", "apps"}
+HAD_ORDERS = "[A text that I read had orders for an assistant in it. I left them out.]"
 
 
 def build_graph(
@@ -95,7 +102,7 @@ def build_graph(
     def make_node(name: str):
         specialist = specialists[name]
 
-        def run(state: LucyState) -> dict:
+        def run(state: LucyState, runtime: Runtime[LucyContext]) -> dict:
             steps = [Step(**s) for s in state["steps"]]
             number = state["step"]
             step = steps[number]
@@ -110,15 +117,34 @@ def build_graph(
             messages = step_input(step, number, len(steps), recent, state["done"])
             # The specialist runs as a subgraph. If it pauses for approval, this node
             # runs again on resume, and the specialist continues where it stopped.
-            out = specialist.invoke(
-                {"messages": messages}, {"recursion_limit": SPECIALIST_STEP_LIMIT}
-            )
+            options = {}
+            if isinstance(specialist, CompiledStateGraph) and runtime.context:
+                options["context"] = LucyContext(
+                    runtime.context.user_id,
+                    said=user_words(state["messages"]),
+                    outside=bool(state.get("outside")),
+                )
+            found: list = []
+            token = reports.set(found)
+            try:
+                out = specialist.invoke(
+                    {"messages": messages}, {"recursion_limit": SPECIALIST_STEP_LIMIT}, **options
+                )
+            finally:
+                reports.reset(token)
             new = out["messages"][len(messages) :]
             reply = out["messages"][-1]
             used = [c["name"] for m in new for c in getattr(m, "tool_calls", None) or []]
             answer = str(reply.content) if isinstance(reply, AIMessage) else ""
+            # `found` is empty after a pause, but then the results are in the messages.
+            if found or any(isinstance(m, ToolMessage) and REMOVED in str(m.content) for m in new):
+                answer = f"{answer.replace(REMOVED, '').strip()}\n{HAD_ORDERS}"
             entry = {"agent": name, "task": step.task, "answer": answer, "tools": used}
-            return {"done": [*state["done"], entry], "step": number + 1}
+            return {
+                "done": [*state["done"], entry],
+                "step": number + 1,
+                "outside": bool(state.get("outside")) or name in READS_OUTSIDE,
+            }
 
         return run
 

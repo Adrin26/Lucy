@@ -413,6 +413,53 @@ def test_tick_a_task(server):
     assert server.call("POST", "/tasks/999/done").status_code == 404
 
 
+def test_activity_and_big_bodies(server):
+    server.script(go("tasks"), plans=[plan(CREATE)])
+    server.decide(server.say("add renew road tax").json()["approval"], "approve")
+    [line] = server.call("GET", "/activity").json()
+    assert line["action"].startswith("Create task") and line["result"] == "done"
+    assert server.call("GET", "/activity", user="ben").json() == []
+    # Before the login, so without one:
+    big = {"Content-Length": str(50_000_000)}
+    assert server.client.put("/notes/a.md", content=b"x", headers=big).status_code == 413
+    r = server.client.put("/notes/a.md", content=iter([b"x"]))
+    assert r.status_code == 411
+
+
+def test_delete_user_leaves_nothing_and_nobody_else_is_touched(server):
+    from lucy.api.service import delete_user, settings_for
+    from lucy.memory import long_term
+    from lucy.memory.storage import open_memory
+
+    for user in ("ana", "ben"):
+        server.script(go("tasks"), plans=[plan(CREATE)])
+        server.decide(server.say(f"add {user}", user=user).json()["approval"], "approve", user=user)
+        server.call("PUT", "/notes/a.md", user=user, files={"content": b"hello"})
+        with server.service.lucys.use(user) as lucy:
+            long_term.add_fact(lucy.memory.store, user, "Likes tea")
+    db, settings = server.service.db, server.settings
+    server.service.lucys.close()  # the command asks to stop the service first
+    with pytest.raises(ValueError):
+        delete_user(settings, db, "owner")
+    delete_user(settings, db, "ana")
+    assert server.client.get("/tasks", headers=server.logins["ana"]).status_code == 401
+    assert not settings_for(settings, "ana").data_dir.exists()
+    for table in ("threads", "titles", "usage", "jobs", "users"):
+        column = "id" if table == "users" else "user_id"
+        rows = db.execute(f"SELECT {column} AS u FROM {table}").fetchall()
+        assert {r["u"] for r in rows} == {"ben"}, table
+    if settings.database_url:
+        for table in ("tasks", "audit"):
+            rows = db.execute(f"SELECT user_id AS u FROM {table}").fetchall()
+            assert {r["u"] for r in rows} == {"ben"}, table
+        with open_memory(settings) as memory:
+            assert long_term.list_facts(memory.store, "ana") == []
+            assert len(long_term.list_facts(memory.store, "ben")) == 1
+            state = memory.checkpointer.get({"configurable": {"thread_id": "ana:main"}})
+            assert state is None
+    assert len(server.call("GET", "/tasks", user="ben").json()) == 1
+
+
 # ---------- logs and health ----------
 
 

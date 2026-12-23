@@ -25,6 +25,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from lucy.api.limits import Busy, open_limits
 from lucy.api.users import Users
 from lucy.assemble import open_lucy
+from lucy.audit import clean_audit
 from lucy.briefing import Inbox, day_events, tick, user_data, write_briefing
 from lucy.config import Settings
 from lucy.dates import local_now
@@ -208,9 +209,49 @@ def ticker(settings: Settings, db, users: Users, jobs: Jobs) -> Callable[[], Non
 
     def now() -> None:
         inbox.clean()
+        clean_audit(db)
         tick(users.names(), inbox, jobs, lambda u: settings_for(settings, u), db)
 
     return now
+
+
+# ---------- deleting a user ----------
+
+
+def delete_user(settings: Settings, db, user: str) -> None:
+    """Everything about one person: a right they have (PDPA, GDPR). Backups are yours to clean.
+    Stop the service first: it may have this user's files open."""
+    import shutil
+
+    from lucy.memory import long_term
+    from lucy.memory.storage import open_memory
+    from lucy.tracing import open_traces
+
+    if user == settings.user_id:
+        raise ValueError("this is the owner: their data is also the data of the command line")
+    Service.tables(db)
+    mine = settings_for(settings, user)
+    names = [r["name"] for r in db.execute("SELECT name FROM threads WHERE user_id = ?", (user,))]
+    tables = ["threads", "titles", "usage", "replies", "preferences", "notices", "jobs"]
+    tables += ["telegram_links", "telegram_codes"]
+    if settings.database_url:  # with SQLite, all this is in the user's own folder
+        with open_memory(settings) as memory, open_traces(settings) as traces:
+            for name in names:
+                memory.checkpointer.delete_thread(f"{user}:{name}")
+                traces.delete_thread(f"{user}:{name}")
+            long_term.clear_facts(memory.store, user)
+        with user_data(mine, db):
+            tables += ["tasks", "events", "audit"]
+        if settings.qdrant_url:
+            with open_knowledge(mine) as kb:
+                kb.client.delete_collection(kb.collection)
+    if mine.data_dir.exists():
+        shutil.rmtree(mine.data_dir)
+    # The login last: if something above fails, the owner can run it again.
+    with db.transaction():
+        for table in tables:
+            db.execute(f"DELETE FROM {table} WHERE user_id = ?", (user,))
+        db.execute("DELETE FROM users WHERE id = ?", (user,))
 
 
 # ---------- runs ----------
@@ -264,9 +305,7 @@ class Service:
         self.settings = settings
         self.stop = threading.Event()
         self.db = connect(settings)
-        self.db.create(SCHEMA)
-        self.users, self.jobs = Users(self.db), Jobs(self.db)
-        self.inbox, self.links = Inbox(self.db), Links(self.db)
+        self.users, self.jobs, self.inbox, self.links = self.tables(self.db)
         self.limits = open_limits(settings)
         self._shared = self._open_shared() if settings.database_url else None
         self.lucys = Lucys(settings, self._shared, opener)
@@ -286,6 +325,11 @@ class Service:
                 daemon=True,
             )
             self.worker.start()
+
+    @staticmethod
+    def tables(db) -> tuple:
+        db.create(SCHEMA)
+        return Users(db), Jobs(db), Inbox(db), Links(db)
 
     def _open_shared(self) -> SimpleNamespace:
         from lucy.memory.storage import open_memory
@@ -518,6 +562,10 @@ class Service:
         with user_data(settings_for(self.settings, user), self.db) as (_, tasks):
             action = TaskAction(kind="complete", task_id=task)
             return tasks.apply(action, f"page {uuid.uuid4().hex}")["ok"]
+
+    def activity(self, user: str) -> list[dict]:
+        with user_data(settings_for(self.settings, user), self.db) as (_, tasks):
+            return tasks.audit.recent()
 
     def read_thread(self, user: str, thread: str) -> dict:
         thread_id = f"{user}:{thread}"

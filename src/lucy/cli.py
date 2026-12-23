@@ -347,6 +347,17 @@ def cmd_tasks(args: argparse.Namespace) -> None:
         print(format_tasks(tasks.list_tasks(include_done=args.all)))
 
 
+def cmd_audit(args: argparse.Namespace) -> None:
+    from datetime import datetime
+
+    from lucy.tasks.store import open_tasks
+
+    with open_tasks() as tasks:
+        for line in reversed(tasks.audit.recent()):
+            when = datetime.fromisoformat(line["at"]).astimezone()
+            print(f"{when:%d %b %H:%M}  {line['action']}\n              -> {line['result']}")
+
+
 def cmd_graph(args: argparse.Namespace) -> None:
     with open_lucy(connect=False) as lucy:
         # xray=1 also draws the inside of each specialist
@@ -369,7 +380,7 @@ def cmd_apps(args: argparse.Namespace) -> None:
     """Show connected apps and the policy for every tool."""
     from lucy.mcp.client import open_apps
 
-    with open_apps() as apps:
+    with open_apps(trust=args.trust) as apps:
         for app in apps:
             print(f"{app.name}: {app.error or 'connected'}")
             for label, names in [
@@ -377,6 +388,7 @@ def cmd_apps(args: argparse.Namespace) -> None:
                 ("write (asks you first)", [t.name for t in app.write]),
                 ("hidden (not in your config)", app.hidden),
                 ("in your config, but not on the server", app.missing),
+                (f"CHANGED, off until `lucy apps --trust {app.name}`", app.changed),
             ]:
                 if names:
                     print(f"  {label}: {', '.join(names)}")
@@ -549,6 +561,22 @@ def cmd_briefing(args: argparse.Namespace) -> None:
         print(write_briefing(settings, preferences, get_chat_model(settings), db))
 
 
+def _delete_user(db, users, name: str) -> None:
+    from lucy.api.service import delete_user
+
+    if name not in users.names():
+        raise SystemExit(f"There is no user '{name}'.")
+    print(f"This deletes the login of {name} and ALL their data. It cannot be undone.")
+    print("Stop the service first. Type the name again to go on.")
+    if input("Name: ").strip() != name:
+        raise SystemExit("Nothing was deleted.")
+    try:
+        delete_user(get_settings(), db, name)
+    except (ValueError, OSError) as e:
+        raise SystemExit(f"Not finished: {e}") from None
+    print("Deleted.")
+
+
 def cmd_users(args: argparse.Namespace) -> None:
     from getpass import getpass
 
@@ -562,6 +590,8 @@ def cmd_users(args: argparse.Namespace) -> None:
             return
         if not args.name:
             raise SystemExit("Give a name.")
+        if args.action == "delete":
+            return _delete_user(db, users, args.name)
         password = getpass("Password: ") if sys.stdin.isatty() else sys.stdin.readline().strip()
         if sys.stdin.isatty() and getpass("Again: ") != password:
             raise SystemExit("The passwords are different.")
@@ -632,6 +662,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("checkpoint", nargs="?", help="checkpoint id (replay)")
     p.set_defaults(func=cmd_threads)
 
+    sub.add_parser("audit", help="everything Lucy changed for you").set_defaults(func=cmd_audit)
+
     p = sub.add_parser("tasks", help="show your task list")
     p.add_argument("--all", action="store_true", help="include completed tasks")
     p.set_defaults(func=cmd_tasks)
@@ -651,9 +683,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--days", type=int, default=14)
     p.set_defaults(func=cmd_calendar)
 
-    sub.add_parser("apps", help="connected apps and what each tool may do").set_defaults(
-        func=cmd_apps
-    )
+    p = sub.add_parser("apps", help="connected apps and what each tool may do")
+    p.add_argument("--trust", metavar="NAME", help="accept the changed tools of this app")
+    p.set_defaults(func=cmd_apps)
     sub.add_parser("mcp-server", help="share Lucy's calendar and tasks over MCP").set_defaults(
         func=cmd_mcp_server
     )
@@ -668,8 +700,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("telegram", help="run the Telegram bot").set_defaults(func=cmd_telegram)
     sub.add_parser("briefing", help="your day in one page").set_defaults(func=cmd_briefing)
 
-    p = sub.add_parser("users", help="logins for the service: add, password, list")
-    p.add_argument("action", choices=["add", "password", "list"])
+    p = sub.add_parser("users", help="logins for the service: add, password, list, delete")
+    p.add_argument("action", choices=["add", "password", "list", "delete"])
     p.add_argument("name", nargs="?")
     p.set_defaults(func=cmd_users)
 

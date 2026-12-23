@@ -10,4 +10,5 @@ class LucyState(MessagesState):
     steps: list[dict]  # the supervisor's plan: [{"agent": ..., "task": ...}]
     step: int  # index of the next step to run
     done: list[dict]  # finished steps: agent, task, answer, tools
+    outside: bool  # True after a specialist read notes, the web or an app; it stays True
     only: str | None  # run one named specialist, skipping the supervisor

@@ -16,6 +16,7 @@ from lucy.graph.apps import EARLIER_RESULTS
 from lucy.graph.router import router_input
 from lucy.graph.specialists import NAMES, SPECIALISTS
 from lucy.prompts import load_prompt
+from lucy.safety import redact
 
 MAX_STEPS = 4
 
@@ -137,6 +138,8 @@ def step_input(
     if total == 1:
         return conversation
     earlier = "\n".join(f"- {d['agent']}: {d['answer']}" for d in done)
+    if step.agent == "research":  # the only specialist that sends text to the internet
+        earlier = redact(earlier)
     text = step.task + (f"{EARLIER_RESULTS}{earlier}" if earlier else "")
     return [HumanMessage(text)]
 

@@ -52,7 +52,7 @@ def list_events(day: str = "", days: int = 0) -> str:
     """List calendar events with their ids. Leave both empty to see the next 30 days:
     do that to find an event when the user did not say which day it is on.
     `day` is a day word ("Thursday", "tomorrow") or YYYY-MM-DD; `days` is how many days
-    to show from there (a week = 7)."""
+    to show from there (a week = 7). For "this week" use "today" and 7."""
     first = _day(day or "today")
     days = min(days, 60) if days > 0 else (1 if day else 30)
     start = datetime.combine(first, time())

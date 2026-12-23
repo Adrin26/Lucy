@@ -30,6 +30,7 @@ from lucy.mcp.client import App
 from lucy.memory import long_term
 from lucy.memory.tools import LucyContext
 from lucy.prompts import load_prompt
+from lucy.safety import clean, not_yours
 
 # Separates a step's task from the answers of earlier steps (see supervisor.step_input).
 EARLIER_RESULTS = "\n\nResults of the earlier steps:\n"
@@ -308,11 +309,28 @@ def _readable(value) -> str:
 
 def describe_call(tool_call, state=None, runtime=None) -> str:
     """What the user sees before approving. It is built from the real arguments, not
-    from what the model says it will do."""
-    args = ", ".join(
-        f"{k}: {_readable(v)}" for k, v in tool_call["args"].items() if v not in ("", None)
-    )
-    return f"{tool_call['name']} ({args})"
+    from what the model says it will do. A bare id says nothing, so the line that a read tool
+    showed for it is added. One line per change: a long title cannot look like two changes."""
+    messages = (state or {}).get("messages", [])
+    results = [str(m.text) for m in messages if isinstance(m, ToolMessage)]
+    parts, words = [], []
+    for name, value in tool_call["args"].items():
+        if value in ("", None):
+            continue
+        text = _readable(value)
+        if name == "id" or name.endswith("_id"):
+            # Only at the start of a line: a title may contain "#2" to look like event 2.
+            line = re.compile(rf"^\W*#?{re.escape(str(value))}\s+(.+)$", re.M)
+            found = dict.fromkeys(m[1].strip() for r in results for m in line.finditer(r))
+            text += "".join(f" = {x}" for x in found)
+        elif isinstance(value, str) and not any(c.isdigit() for c in value[:4]):
+            words.append(value)
+        parts.append(f"{name}: {text}")
+    said = getattr(getattr(runtime, "context", None), "said", "")
+    said = "\n".join([said, *_said(messages)[0]])
+    read = "\n".join([*results, *(str(m.content).partition(EARLIER_RESULTS)[2] for m in messages)])
+    note = not_yours(" ".join(words), said, read) if messages else ""
+    return " ".join(clean(f"{tool_call['name']} ({', '.join(parts)}){note}").split())
 
 
 def build_apps_worker(
@@ -321,7 +339,10 @@ def build_apps_worker(
     settings: Settings,
     store=None,
     today: Callable[[], date] = local_today,
+    audit=None,
 ):
+    from lucy.graph.protect import AuditWrites
+
     reads = [t for app in apps for t in app.read]
     writes = [t for app in apps for t in app.write]
     if not reads and not writes:
@@ -370,6 +391,7 @@ def build_apps_worker(
             StopAfterNo(),
             Receipts({t.name for t in writes}),
             ActInsteadOfAsking({t.name for t in writes}),
+            *([AuditWrites(audit, {t.name for t in writes}, describe_call)] if audit else []),
         ],
         context_schema=LucyContext,
         store=store,

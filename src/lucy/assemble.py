@@ -31,6 +31,12 @@ def open_lucy(settings=None, connect: bool = True, research_tools=None, shared=N
         open_apps(settings, None if connect else {}) as apps,
     ):
         for app in apps:
+            if app.changed:
+                print(
+                    f"(App '{app.name}' changed these tools, so they are off: "
+                    f"{', '.join(app.changed)}. See `lucy apps`.)",
+                    file=sys.stderr,
+                )
             if app.error:
                 print(f"(App '{app.name}' is not connected: {app.error})", file=sys.stderr)
         graph = build_graph(

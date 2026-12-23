@@ -214,7 +214,15 @@ class Bot:
         parts = [text[i : i + MAX_TEXT] for i in range(0, len(text), MAX_TEXT)]
         for n, part in enumerate(parts, 1):
             # No parse_mode: a "*" or "<" in a note must not change the message.
-            self.api("sendMessage", chat_id=chat, text=part, **(more if n == len(parts) else {}))
+            # No preview: Telegram would open a link before anybody clicks it, and a link from
+            # a poisoned note can have private data in its address.
+            self.api(
+                "sendMessage",
+                chat_id=chat,
+                text=part,
+                link_preview_options={"is_disabled": True},
+                **(more if n == len(parts) else {}),
+            )
 
     def _ask_approval(self, chat: str, approval: dict) -> None:
         lines = "\n".join(f"• {a}" for a in approval["actions"])

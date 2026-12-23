@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 1 * * 1" # Mondays: a new hole can be found in a library that did not change
 
 permissions:
   contents: read
@@ -47,6 +49,16 @@ jobs:
       - name: Show the scores
         if: always()
         run: cat evals/REPORT.md >> "$GITHUB_STEP_SUMMARY"
+
+  # Known security holes in the libraries that Lucy uses.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv export --locked --no-dev --no-emit-project -o requirements.txt
+      - run: uvx pip-audit==2.10.1 --require-hashes --disable-pip -r requirements.txt
 
   image:
     runs-on: ubuntu-latest

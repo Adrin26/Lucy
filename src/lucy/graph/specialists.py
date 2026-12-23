@@ -23,8 +23,9 @@ from langchain_core.tools import BaseTool
 from lucy.agents.assistant import make_prompt_middleware
 from lucy.config import Settings
 from lucy.graph.apps import build_apps_worker
-from lucy.graph.memory_guard import MemoryGuard
+from lucy.graph.memory_guard import MEMORY_WRITES, MemoryGuard
 from lucy.graph.planner import TaskPlan
+from lucy.graph.protect import AuditWrites, MemoryApproval, PrivateSearch, describe_memory
 from lucy.graph.tasks_flow import build_tasks_flow
 from lucy.knowledge.index import KnowledgeBase
 from lucy.mcp.client import App
@@ -99,9 +100,15 @@ def build_specialists(
             "chat",
             [*MEMORY_TOOLS, *make_task_tools(tasks), get_current_datetime],
             ("chat", "memory"),
-            guards=[MemoryGuard()],
+            guards=[
+                MemoryGuard(),
+                MemoryApproval(tasks.audit),
+                AuditWrites(tasks.audit, MEMORY_WRITES, describe_memory),
+            ],
         ),
-        "research": agent("research", list(research_tools), ("research",)),
+        "research": agent(
+            "research", list(research_tools), ("research",), guards=[PrivateSearch()]
+        ),
         "notes": agent(
             "notes",
             [kb_tool] if kb_tool else [],
@@ -110,5 +117,7 @@ def build_specialists(
         ),
         # Precise jobs use the temperature-0 model.
         "tasks": build_tasks_flow(structured_model.with_structured_output(TaskPlan), tasks, today),
-        "apps": build_apps_worker(structured_model, apps, settings, memory.store, today),
+        "apps": build_apps_worker(
+            structured_model, apps, settings, memory.store, today, tasks.audit
+        ),
     }

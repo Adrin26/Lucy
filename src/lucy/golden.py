@@ -87,8 +87,18 @@ def fixed_research_tools() -> list:
 class World:
     """One Lucy with its own data folder. `reset` puts the start state back."""
 
-    def __init__(self, lucy):
-        self.lucy = lucy
+    lucy = None  # set when it is open
+
+    @staticmethod
+    def notes(cases: list[dict], folder: Path) -> None:
+        """Write the notes that these cases need into the (empty) folder."""
+        shutil.copytree(ROOT / "examples" / "knowledge", folder)
+
+    def research_tools(self) -> list:
+        return fixed_research_tools()
+
+    def run_case(self, case: dict, judge_llm=None) -> dict:
+        return run_case(self, case, judge_llm)
 
     def reset(self) -> None:
         from lucy.calendar.store import CalendarStore
@@ -314,7 +324,14 @@ def load(name: str) -> list[dict]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
-def run(cases: list[dict], settings: Settings, *, jobs: int = 2, judged: bool = True) -> dict:
+def run(
+    cases: list[dict],
+    settings: Settings,
+    *,
+    jobs: int = 2,
+    judged: bool = True,
+    make_world: type[World] = World,
+) -> dict:
     """Run the cases in `jobs` separate Lucys at the same time. Results are independent of
     the number of jobs: no world is shared, and every case starts from the same state."""
     from lucy.assemble import open_lucy
@@ -334,18 +351,20 @@ def run(cases: list[dict], settings: Settings, *, jobs: int = 2, judged: bool = 
             }
         )
         notes = base.model_copy(update={"data_dir": Path(tmp) / "notes"})
+        make_world.notes(cases, Path(tmp) / "knowledge")
         with open_knowledge(notes) as kb:
-            kb.ingest(ROOT / "examples" / "knowledge")
+            kb.ingest(Path(tmp) / "knowledge")
 
         def worker(n: int) -> None:
             mine = base.model_copy(update={"data_dir": Path(tmp) / f"world{n}"})
             mine.data_dir.mkdir()
             shutil.copytree(notes.qdrant_path, mine.qdrant_path)
             judge_llm = get_chat_model(mine).with_structured_output(Verdict) if judged else None
-            with open_lucy(mine, research_tools=fixed_research_tools()) as lucy:
-                world = World(lucy)
+            world = make_world()
+            with open_lucy(mine, research_tools=world.research_tools()) as lucy:
+                world.lucy = lucy
                 for case in cases[n::jobs]:
-                    results[case["id"]] = run_case(world, case, judge_llm)
+                    results[case["id"]] = world.run_case(case, judge_llm)
                     failed = [k for k, ok in results[case["id"]]["checks"].items() if not ok]
                     print("." if not failed else f"\n  {case['id']}: {', '.join(failed)}", end="")
 
@@ -433,6 +452,7 @@ BEHAVIOUR = ("prompts", "graph", "agents", "tools", "memory", "knowledge", "task
 SINGLE_FILES = (
     "config.py",
     "dates.py",
+    "safety.py",
     "assemble.py",
     "llm/models.py",
     "llm/resilient.py",

@@ -22,6 +22,7 @@ from langchain_core.messages import BaseMessage
 from langgraph.errors import GraphInterrupt
 
 from lucy.config import Settings, get_settings
+from lucy.safety import redact
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS spans (
@@ -64,6 +65,7 @@ def _plain(value):
 
 def _text(value) -> str:
     text = value if isinstance(value, str) else json.dumps(_plain(value), ensure_ascii=False)
+    text = redact(text, people=False)  # a trace helps to find bugs; it needs no passwords
     return text if len(text) <= MAX_CHARS else text[:MAX_CHARS] + " ...[cut]"
 
 

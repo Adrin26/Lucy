@@ -1,17 +1,21 @@
 """Connect Lucy to MCP servers and turn their tools into LangChain tools.
 
-Three safety rules, all enforced here in code:
+Four safety rules, all enforced here in code:
 1. Only tools listed in the config are visible to the model. New or renamed tools on a
    server stay hidden until the user lists them.
 2. The config, not the server, says which tools write. A server can claim "read only"
    about a tool that deletes things, so its hints are not trusted.
 3. Servers get only the environment variables named for them in the config.
+4. The model reads a tool's description, so a server could change it later into an order. The
+   first version is saved; a tool that differs from it stays off until `lucy apps --trust NAME`.
 
 MCP is async and Lucy's graph is sync, so the connections live in an event loop on a
 background thread, and each tool gets a small sync wrapper.
 """
 
 import asyncio
+import hashlib
+import json
 import os
 import re
 import sys
@@ -31,6 +35,7 @@ from mcp.client.stdio import stdio_client
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from lucy.config import Settings, get_settings
+from lucy.safety import clean, sift
 
 # Long results push the conversation out of a small model's context window.
 MAX_RESULT_CHARS = 6000
@@ -158,6 +163,7 @@ class App:
     write: list[BaseTool] = field(default_factory=list)
     hidden: list[str] = field(default_factory=list)  # offered by the server, not in the config
     missing: list[str] = field(default_factory=list)  # in the config, not on the server
+    changed: list[str] = field(default_factory=list)  # not the tool that you trusted
     error: str | None = None
 
 
@@ -177,10 +183,39 @@ def to_text(content) -> str:
             else str(b)
             for b in content
         )
-    text = str(content)
+    text = clean(str(content))
     if len(text) > MAX_RESULT_CHARS:
         text = text[:MAX_RESULT_CHARS] + "\n[cut: the result was too long]"
     return text
+
+
+def tool_print(tool: BaseTool) -> str:
+    """A fingerprint of everything the model sees of a tool."""
+    schema = tool.args_schema
+    schema = schema if isinstance(schema, dict) else schema.model_json_schema()
+    text = json.dumps([tool.name, tool.description, schema], sort_keys=True)
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+class Trusted:
+    """data/mcp-tools.json: the version of each tool that the user connected first."""
+
+    def __init__(self, settings: Settings):
+        self.path = settings.data_dir / "mcp-tools.json"
+        text = self.path.read_text(encoding="utf-8") if self.path.exists() else "{}"
+        self.known: dict[str, str] = json.loads(text)
+        self.own = builtin_servers(settings)  # our code changes with every update of Lucy
+
+    def ok(self, server: str, config: "ServerConfig", tool: BaseTool, trust: bool) -> bool:
+        if self.own.get(server) == config:
+            return True
+        new = tool_print(tool)
+        if trust:
+            self.known[tool.name] = new
+        return self.known.setdefault(tool.name, new) == new
+
+    def save(self) -> None:
+        self.path.write_text(json.dumps(self.known, indent=1), encoding="utf-8")
 
 
 class _Loop:
@@ -208,7 +243,9 @@ def sync_tool(
     def call(**kwargs) -> str:
         future = loop.submit(tool.ainvoke(kwargs))
         try:
-            return to_text(future.result(timeout))
+            text = to_text(future.result(timeout))
+            # Lucy's own words about a change are a receipt; everything that is read is outside.
+            return text if writes else sift(text)
         except Exception as e:  # noqa: BLE001 - any server failure is reported as text
             future.cancel()
             if app and not isinstance(e, ToolException):  # not the tool's own "no": the
@@ -228,15 +265,19 @@ def sync_tool(
 
 @contextmanager
 def open_apps(
-    settings: Settings | None = None, servers: dict[str, ServerConfig] | None = None
+    settings: Settings | None = None,
+    servers: dict[str, ServerConfig] | None = None,
+    trust: str | None = None,
 ) -> Iterator[list[App]]:
     """Connect to every enabled server, and disconnect on exit. A server that fails to
-    start is reported in `App.error`; the others still work."""
+    start is reported in `App.error`; the others still work. `trust`: accept the changed tools
+    of this server."""
     settings = settings or get_settings()
     servers = load_config(settings) if servers is None else servers
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     log = (settings.data_dir / "mcp.log").open("w", encoding="utf-8")
     loop = _Loop()
+    trusted = Trusted(settings)
     stop = asyncio.Event()
 
     async def keep_open(name: str, config: ServerConfig, ready: asyncio.Future) -> None:
@@ -269,9 +310,12 @@ def open_apps(
         by_name = {t.name.removeprefix(f"{name}_"): t for t in found}
         for kind, names in (("read", config.read), ("write", config.write)):
             for tool_name in names:
-                if tool_name in by_name:
+                found_tool = by_name.get(tool_name)
+                if found_tool and not trusted.ok(name, config, found_tool, trust == name):
+                    app.changed.append(tool_name)
+                elif found_tool:
                     wrapped = sync_tool(
-                        by_name[tool_name], loop, settings.mcp_call_timeout, kind == "write", app
+                        found_tool, loop, settings.mcp_call_timeout, kind == "write", app
                     )
                     getattr(app, kind).append(wrapped)
                 else:
@@ -289,7 +333,9 @@ def open_apps(
 
     tasks: list[asyncio.Task] = []
     try:
-        yield loop.submit(connect_all()).result()
+        apps = loop.submit(connect_all()).result()
+        trusted.save()
+        yield apps
     finally:
         loop.submit(disconnect()).result()
         loop.close()

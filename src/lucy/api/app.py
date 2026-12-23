@@ -6,6 +6,7 @@
     POST /threads/{name}/messages     {"text", "stream"}
     POST /threads/{name}/approval     {"id", "decision", "feedback", "stream"}
     GET  /threads, /threads/{name}    DELETE /threads/{name}
+    GET  /activity                    everything Lucy changed, or was told not to
     GET  /tasks, /memories, /usage    DELETE /memories/{id}
     POST /tasks/{id}/done
     GET  /calendar?start=&days=
@@ -52,6 +53,8 @@ from lucy.telegram import CODE_MINUTES
 log = logging.getLogger("lucy.http")
 
 MAX_FILE = 5 * 1024 * 1024
+MAX_BODY = MAX_FILE + 100_000  # the form around the file
+MAX_NOTES = 1000
 _FILE = re.compile(r"^\w[\w .\-]{0,100}$")
 
 Thread = Annotated[str, Path(pattern=r"^[A-Za-z0-9_\-]{1,60}$")]
@@ -125,6 +128,18 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
 
     # ---------- every request ----------
 
+    def too_big(request: Request) -> Response | None:
+        """Before the login: FastAPI reads the whole body before it asks who is there, so
+        a stranger could fill the disk. The server holds clients to the length they give."""
+        if request.method not in ("POST", "PUT", "PATCH"):
+            return None
+        size = request.headers.get("content-length")
+        if size is None and "transfer-encoding" in request.headers:
+            return JSONResponse({"error": "no_length", "message": "Send Content-Length."}, 411)
+        if size and (not size.isdigit() or int(size) > MAX_BODY):
+            return JSONResponse({"error": "too_big", "message": "That is too big."}, 413)
+        return None
+
     @app.middleware("http")
     async def record(request: Request, call_next):
         number = uuid.uuid4().hex[:12]
@@ -132,7 +147,7 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
         status = 500
         try:
             try:
-                response = await call_next(request)
+                response = too_big(request) or await call_next(request)
             except Exception as e:  # noqa: BLE001 - for example, the database is down
                 # The details go to the log, not to the user.
                 log.error("request failed", exc_info=e)
@@ -301,6 +316,10 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
             if not long_term.delete_fact(mine.memory.store, who, fact):
                 raise Problem(404, "not_found", "There is no memory with this id.")
 
+    @app.get("/activity")
+    def activity(lucy: Lucy, who: User):
+        return lucy.activity(who)
+
     @app.get("/usage")
     def usage(lucy: Lucy, who: User):
         return lucy.usage(who)
@@ -368,6 +387,8 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
         if len(data) > MAX_FILE:
             raise Problem(413, "too_big", "A file may be 5 MB at most.")
         path.parent.mkdir(parents=True, exist_ok=True)
+        if not path.exists() and sum(1 for _ in path.parent.iterdir()) >= MAX_NOTES:
+            raise Problem(409, "too_many", f"You have {MAX_NOTES} notes already. Delete some.")
         # Write beside it, then swap: the worker never reads half a file.
         part = path.with_name(f"{path.name}.{uuid.uuid4().hex}.part")
         part.write_bytes(data)

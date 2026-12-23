@@ -16,6 +16,8 @@ class LucyContext:
     """Per-run data the agent needs but the model must not control."""
 
     user_id: str
+    said: str = ""  # the user's own messages in this conversation
+    outside: bool = False  # this conversation has read text that the user did not write
 
 
 @tool

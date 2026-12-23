@@ -13,12 +13,15 @@ from datetime import date
 
 from langchain_core.messages import AIMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.runtime import Runtime
 from langgraph.types import RetryPolicy, interrupt
 from pydantic import ValidationError
 
+from lucy.graph.apps import EARLIER_RESULTS
 from lucy.graph.planner import TaskPlan, planner_messages, to_actions, validate
 from lucy.graph.router import latest_question
 from lucy.memory.tools import LucyContext
+from lucy.safety import clean, not_yours
 from lucy.tasks.store import TaskAction, TaskStore, describe
 
 MAX_PLAN_ATTEMPTS = 2
@@ -76,13 +79,27 @@ def build_tasks_flow(planner_llm, tasks: TaskStore, today: Callable[[], date]):
             return "plan" if state["attempts"] < MAX_PLAN_ATTEMPTS else "respond"
         return "approve"
 
-    def approve(state: TaskFlowState) -> dict:
+    def shown(state: TaskFlowState, runtime, current: dict) -> list[str]:
+        """What the user approves, with a note where a title has words from another text."""
+        asked, _, read = latest_question(state["messages"]).partition(EARLIER_RESULTS)
+        read += "\n".join(str(m.content) for m in state["messages"] if isinstance(m, AIMessage))
+        said = f"{getattr(runtime.context, 'said', '')}\n{asked}\n{state.get('feedback') or ''}"
+        lines = []
+        for a in (TaskAction(**a) for a in state["plan"]):
+            note = not_yours(a.title, said, read) if a.title and a.kind == "create" else ""
+            lines.append(" ".join(clean(describe(a, current) + note).split()))
+        return lines
+
+    def approve(state: TaskFlowState, runtime: Runtime[LucyContext]) -> dict:
         current = {t.id: t for t in tasks.list_tasks()}
         actions = [TaskAction(**a) for a in state["plan"]]
         # The graph PAUSES here. The checkpointer saves everything; the run can be
         # resumed later (even after a restart) with Command(resume={...}).
-        answer = interrupt({"type": "approval", "actions": [describe(a, current) for a in actions]})
+        answer = interrupt({"type": "approval", "actions": shown(state, runtime, current)})
         decision = answer.get("decision", "reject")
+        if decision == "reject":
+            for a in actions:
+                tasks.audit.add(describe(a, current), "refused by the user")
         feedback = None
         if decision == "revise":
             # The planner must see its OWN earlier plan, or "make it Saturday"

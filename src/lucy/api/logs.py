@@ -9,6 +9,8 @@ import traceback
 from contextvars import ContextVar
 from datetime import UTC, datetime
 
+from lucy.safety import redact
+
 request_id: ContextVar[str] = ContextVar("request_id", default="-")
 _STANDARD = set(vars(logging.makeLogRecord({}))) | {"message", "asctime", "color_message"}
 
@@ -19,7 +21,7 @@ class JsonFormatter(logging.Formatter):
             "time": datetime.fromtimestamp(record.created, UTC).isoformat(timespec="milliseconds"),
             "level": record.levelname.lower(),
             "logger": record.name,
-            "event": record.getMessage(),
+            "event": redact(record.getMessage()),
             "request_id": request_id.get(),
             **{k: v for k, v in vars(record).items() if k not in _STANDARD},
         }

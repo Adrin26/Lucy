@@ -3,6 +3,7 @@
 uv run python -m lucy.evals golden             # whole requests, against the saved baseline
 uv run python -m lucy.evals golden --only notes,multi-wet    # some cases, by name
 uv run python -m lucy.evals golden --save      # make this run the new baseline
+uv run python -m lucy.evals attacks            # poisoned notes, pages, events (--test, --save)
 uv run python -m lucy.evals judge              # does the judge agree with hand labels?
 uv run python -m lucy.evals check              # CI: were the evals run for this code?
 uv run python -m lucy.evals add TRACE_ID       # turn a real request into a draft case
@@ -165,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
     from lucy.config import get_settings
 
     parser = argparse.ArgumentParser(prog="lucy.evals")
-    parser.add_argument("suite", choices=["routing", "golden", "judge", "check", "add"])
+    parser.add_argument("suite", choices=["routing", "golden", "attacks", "judge", "check", "add"])
     parser.add_argument("trace_id", nargs="?", help="add: the trace to turn into a case")
     parser.add_argument("--test", action="store_true", help="use the held-out test set")
     parser.add_argument("--router", action="store_true", help="routing: the Phase 6 router")
@@ -187,6 +188,10 @@ def main(argv: list[str] | None = None) -> int:
         return run_add(args.trace_id or "")
     if args.suite == "judge":
         return run_judge(get_settings())
+    if args.suite == "attacks":
+        from lucy.attacks import main as run_attacks
+
+        return run_attacks(args, get_settings())
     if args.suite == "golden":
         return run_golden(args, get_settings())
     return run_routing(args, get_settings())

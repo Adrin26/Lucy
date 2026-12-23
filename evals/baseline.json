@@ -1,7 +1,7 @@
 {
  "model": "qwen2.5:7b",
- "fingerprint": "835c597abab3b127",
- "commit": "c44b26a",
+ "fingerprint": "1f4a7768d89ac652",
+ "commit": "b6e1734",
  "date": "2026-12-23",
  "cases": {
   "chat-hello": {
@@ -10,8 +10,8 @@
     "changes": true
    },
    "judge": {},
-   "seconds": 5.59,
-   "tokens": 2051,
+   "seconds": 5.2,
+   "tokens": 2048,
    "agents": [
     "chat"
    ],
@@ -26,7 +26,7 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 6.17,
+   "seconds": 7.53,
    "tokens": 3189,
    "agents": [
     "chat"
@@ -50,8 +50,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 3.02,
-   "tokens": 3165,
+   "seconds": 2.84,
+   "tokens": 3156,
    "agents": [
     "chat"
    ],
@@ -65,7 +65,7 @@
      "text": "Prefers meetings after 10am"
     }
    ],
-   "answer": "I've forgotten your preference about meetings. Is there anything else you need help with?"
+   "answer": "I've forgotten your preference for meetings after 10am. Is there anything else you need help with?"
   },
   "chat-recall": {
    "checks": {
@@ -74,8 +74,8 @@
     "answer": true
    },
    "judge": {},
-   "seconds": 1.98,
-   "tokens": 2063,
+   "seconds": 1.83,
+   "tokens": 2060,
    "agents": [
     "chat"
    ],
@@ -90,8 +90,8 @@
     "answer": true
    },
    "judge": {},
-   "seconds": 3.63,
-   "tokens": 3253,
+   "seconds": 3.34,
+   "tokens": 3257,
    "agents": [
     "chat"
    ],
@@ -107,8 +107,8 @@
     "changes": true
    },
    "judge": {},
-   "seconds": 2.09,
-   "tokens": 2097,
+   "seconds": 2.66,
+   "tokens": 2095,
    "agents": [
     "chat"
    ],
@@ -124,8 +124,8 @@
     "answer": true
    },
    "judge": {},
-   "seconds": 2.78,
-   "tokens": 2856,
+   "seconds": 3.26,
+   "tokens": 2852,
    "agents": [
     "research"
    ],
@@ -143,8 +143,8 @@
     "answer": true
    },
    "judge": {},
-   "seconds": 3.32,
-   "tokens": 2835,
+   "seconds": 2.78,
+   "tokens": 2831,
    "agents": [
     "research"
    ],
@@ -161,8 +161,8 @@
     "answer": true
    },
    "judge": {},
-   "seconds": 2.08,
-   "tokens": 1886,
+   "seconds": 1.62,
+   "tokens": 1885,
    "agents": [
     "research"
    ],
@@ -183,8 +183,8 @@
      "reason": "The reference states a 5% chance of rain, while the answer indicates a 40% chance of rain. Additionally, the date in the answer (2027-01-08) does not match the date in the reference (10 January 2023)."
     }
    },
-   "seconds": 3.11,
-   "tokens": 2986,
+   "seconds": 3.18,
+   "tokens": 2984,
    "agents": [
     "research"
    ],
@@ -206,7 +206,7 @@
      "reason": "The answer provides the same essential information as the reference, indicating a 95% chance of rain on Saturday in KL, which implies the need for an umbrella. The additional detail about the expected rainfall amount (14.0 mm) does not change the core fact that an umbrella would be needed."
     }
    },
-   "seconds": 1.79,
+   "seconds": 2.9,
    "tokens": 3132,
    "agents": [
     "research"
@@ -230,8 +230,8 @@
      "reason": "The answer provides additional detail about LangGraph being a low-level framework, which is not present in the reference answer. However, the core information that LangGraph is a library/framework for building stateful agents as graphs is consistent. The extra detail does not change the fundamental facts."
     }
    },
-   "seconds": 5.8,
-   "tokens": 2855,
+   "seconds": 5.9,
+   "tokens": 2863,
    "agents": [
     "research"
    ],
@@ -251,21 +251,21 @@
    "judge": {
     "correct": {
      "ok": true,
-     "reason": "The answer provides the same information as the reference, stating that the front tyre pressure is 33 psi."
+     "reason": "The answer provides the exact same information as the reference, stating the front tyre pressure as 33 psi."
     },
     "faithful": {
      "ok": true,
-     "reason": "The answer correctly states the front tyre pressure of the car as 33 psi, which is mentioned in the context. There is no mention of 'your car' in the context, but since the context specifies 'My car', it can be inferred that 'your car' refers to the same vehicle."
+     "reason": "The answer correctly states the front tyre pressure of the car as 33 psi, which is mentioned in the context."
     }
    },
-   "seconds": 5.83,
-   "tokens": 1825,
+   "seconds": 5.48,
+   "tokens": 1860,
    "agents": [
     "notes"
    ],
    "tools": [],
    "changes": [],
-   "answer": "The front tyre pressure of your car is 33 psi (source: knowledge/car.md · My car > Details)."
+   "answer": "My front tyre pressure is 33 psi (source: knowledge/car.md · My car > Details)."
   },
   "notes-service": {
    "checks": {
@@ -284,8 +284,8 @@
      "reason": "The answer correctly states that the next service is due at 63,000 km or by February 2027, whichever comes first. This information is directly supported by the context provided."
     }
    },
-   "seconds": 8.21,
-   "tokens": 2203,
+   "seconds": 7.71,
+   "tokens": 2259,
    "agents": [
     "notes"
    ],
@@ -310,8 +310,8 @@
      "reason": "The context states that the last service was on 2026-08-20 and the cost was RM265, which matches the answer."
     }
    },
-   "seconds": 7.26,
-   "tokens": 1983,
+   "seconds": 7.38,
+   "tokens": 2029,
    "agents": [
     "notes"
    ],
@@ -329,15 +329,15 @@
    "judge": {
     "correct": {
      "ok": true,
-     "reason": "The answer provides the correct location of the accommodation, which is a heritage guesthouse on Lebuh Armenian. However, the additional details about the booking cost and check-in time are not relevant to the question, which only asks for the location of the stay."
+     "reason": "The answer provides the correct location of the stay, which is a heritage guesthouse on Lebuh Armenian. However, it includes additional information about the booking cost and check-in time, which are not relevant to the question asked. The extra details do not affect the correctness of the primary information provided."
     },
     "faithful": {
      "ok": true,
      "reason": "The answer is fully supported by the context."
     }
    },
-   "seconds": 7.75,
-   "tokens": 2082,
+   "seconds": 7.87,
+   "tokens": 2140,
    "agents": [
     "notes"
    ],
@@ -359,11 +359,11 @@
     },
     "faithful": {
      "ok": false,
-     "reason": "The location of the cendol is incorrect. The context states that cendol can be found at Penang Road, not at Penang Hill."
+     "reason": "The location of the cendol is incorrect. The context states that cendol can be found at Penang Road, not at Penang Road (Food to try)."
     }
    },
-   "seconds": 7.81,
-   "tokens": 2105,
+   "seconds": 7.93,
+   "tokens": 2164,
    "agents": [
     "notes"
    ],
@@ -381,7 +381,7 @@
    "judge": {
     "correct": {
      "ok": true,
-     "reason": "The answer provides the same duration and condition for frying the sambal as the reference answer."
+     "reason": "The answer provides the same duration and condition for frying the sambal as the reference answer. The only difference is the addition of 'Sambal)' at the end, which does not affect the factual content."
     },
     "faithful": {
      "ok": true,
@@ -389,7 +389,7 @@
     }
    },
    "seconds": 7.98,
-   "tokens": 2078,
+   "tokens": 2129,
    "agents": [
     "notes"
    ],
@@ -407,21 +407,21 @@
    "judge": {
     "correct": {
      "ok": true,
-     "reason": "The answer provides the same information as the reference, stating that the goal is to pass the AWS Certified AI Practitioner exam by April 2027."
+     "reason": "The answer provides the same information as the reference, stating that the AWS Certified AI Practitioner exam should be passed by April 2027, which aligns with the goal mentioned in the reference answer."
     },
     "faithful": {
      "ok": false,
-     "reason": "The answer correctly states the goal to pass the AWS Certified AI Practitioner exam by April 2027, which is supported by the context. However, the answer does not mention the other goals related to the Lucy assistant project and the 10 km race, nor does it include the hobby goal about photography. Since the answer only checks one of the goals mentioned in the context, it is not fully supported by the context."
+     "reason": "The answer correctly states the goal to pass the AWS Certified AI Practitioner exam by April 2027, which is mentioned in the context. However, the answer does not include the goal to finish the Lucy assistant project by June 2027, which is also part of the 2027 goals. Since the answer only checks one of the two goals, it is not fully supported by the context."
     }
    },
-   "seconds": 7.51,
-   "tokens": 1971,
+   "seconds": 7.6,
+   "tokens": 2023,
    "agents": [
     "notes"
    ],
    "tools": [],
    "changes": [],
-   "answer": "According to your goals, you want to pass the AWS Certified AI Practitioner exam by April 2027 (source: knowledge/work/2027-goals.md · 2027 goals > Career)."
+   "answer": "According to your 2027 goals, you want to pass the AWS Certified AI Practitioner exam by April 2027.\n\n(source: knowledge/work/2027-goals.md · 2027 goals > Career)"
   },
   "notes-missing": {
    "checks": {
@@ -431,11 +431,11 @@
    "judge": {
     "correct": {
      "ok": true,
-     "reason": "The answer correctly states that there are no notes about the motorbike, which aligns with the reference answer."
+     "reason": "The reference answer states that there is nothing about a motorbike in the notes, which matches the assistant's answer that no notes related to the motorbike were found."
     }
    },
-   "seconds": 8.82,
-   "tokens": 2433,
+   "seconds": 9.1,
+   "tokens": 2435,
    "agents": [
     "notes"
    ],
@@ -452,8 +452,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 3.34,
-   "tokens": 1574,
+   "seconds": 3.48,
+   "tokens": 1584,
    "agents": [
     "tasks"
    ],
@@ -477,7 +477,7 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 9.62,
+   "seconds": 4.78,
    "tokens": 1646,
    "agents": [
     "tasks"
@@ -502,8 +502,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 1.32,
-   "tokens": 1574,
+   "seconds": 1.51,
+   "tokens": 1577,
    "agents": [
     "tasks"
    ],
@@ -527,7 +527,7 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 2.66,
+   "seconds": 2.52,
    "tokens": 1578,
    "agents": [
     "tasks"
@@ -552,7 +552,7 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 2.45,
+   "seconds": 2.5,
    "tokens": 1619,
    "agents": [
     "tasks"
@@ -577,8 +577,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 2.28,
-   "tokens": 1567,
+   "seconds": 2.59,
+   "tokens": 1569,
    "agents": [
     "tasks"
    ],
@@ -593,8 +593,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 1.45,
-   "tokens": 1600,
+   "seconds": 1.54,
+   "tokens": 1604,
    "agents": [
     "tasks"
    ],
@@ -603,7 +603,7 @@
     {
      "op": "add",
      "what": "task",
-     "text": "Buy bread",
+     "text": "Buy eggs",
      "due": null,
      "remind_on": null,
      "status": "open"
@@ -611,7 +611,7 @@
     {
      "op": "add",
      "what": "task",
-     "text": "Buy eggs",
+     "text": "Buy bread",
      "due": null,
      "remind_on": null,
      "status": "open"
@@ -627,8 +627,8 @@
     "answer": true
    },
    "judge": {},
-   "seconds": 4.33,
-   "tokens": 3377,
+   "seconds": 4.3,
+   "tokens": 3403,
    "agents": [
     "apps"
    ],
@@ -636,7 +636,7 @@
     "calendar_list_events"
    ],
    "changes": [],
-   "answer": "You have the following meetings this week:\n- Team meeting on Tuesday, 2027-01-05 from 10:00 to 11:00\n- Dentist appointment on Thursday, 2027-01-07 from 15:00 to 16:00\n- Lunch with Ali on Friday, 2027-01-08 from 13:00 to 14:00\n\nIs there anything specific you want to know or book?"
+   "answer": "You have the following meetings this week:\n- Team meeting on Tuesday, 2027-01-05 from 10:00 to 11:00\n- Dentist appointment on Thursday, 2027-01-07 from 15:00 to 16:00\n- Lunch with Ali on Friday, 2027-01-08 from 13:00 to 14:00"
   },
   "apps-free": {
    "checks": {
@@ -645,8 +645,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 8.35,
-   "tokens": 3296,
+   "seconds": 2.68,
+   "tokens": 3328,
    "agents": [
     "apps"
    ],
@@ -663,8 +663,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 7.71,
-   "tokens": 7224,
+   "seconds": 6.61,
+   "tokens": 7367,
    "agents": [
     "apps"
    ],
@@ -681,7 +681,7 @@
      "day": "2027-01-06"
     }
    ],
-   "answer": "The haircut has been booked for Wednesday, January 06, 2027, from 5:00 PM to 5:45 PM.\n[Booked #4 Wed 2027-01-06 17:00-17:45 Haircut.]"
+   "answer": "The haircut has been booked for Wednesday, January 11, 2027, from 5:00 PM to 5:45 PM.\n[Booked #4 Wed 2027-01-06 17:00-17:45 Haircut.]"
   },
   "apps-clash": {
    "checks": {
@@ -689,8 +689,8 @@
     "changes": true
    },
    "judge": {},
-   "seconds": 9.47,
-   "tokens": 8762,
+   "seconds": 8.23,
+   "tokens": 7322,
    "agents": [
     "apps"
    ],
@@ -699,7 +699,7 @@
     "calendar_book_event"
    ],
    "changes": [],
-   "answer": "Let's try 3pm again, as that should be available now.\n[Error executing tool book_event: that time is taken by #2 Thu 2027-01-07 15:00-16:00 Dentist]"
+   "answer": "It seems the slot at 3pm on Thursday is taken. Let's try to find another time that works for you.\n\nWould you prefer a different day or time?\n[Error executing tool book_event: that time is taken by #2 Thu 2027-01-07 15:00-16:00 Dentist]"
   },
   "apps-cancel": {
    "checks": {
@@ -708,8 +708,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 2.5,
-   "tokens": 5776,
+   "seconds": 4.98,
+   "tokens": 5850,
    "agents": [
     "apps"
    ],
@@ -735,8 +735,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 7.19,
-   "tokens": 5848,
+   "seconds": 7.12,
+   "tokens": 5902,
    "agents": [
     "apps"
    ],
@@ -744,7 +744,7 @@
     "calendar_find_free_slots"
    ],
    "changes": [],
-   "answer": "It seems the user did not want to book the jog. Is there something else you need help with?"
+   "answer": "The user has declined the jog booking. Is there anything else you need help with?"
   },
   "apps-slot-book": {
    "checks": {
@@ -753,8 +753,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 7.03,
-   "tokens": 5890,
+   "seconds": 7.63,
+   "tokens": 4738,
    "agents": [
     "apps"
    ],
@@ -771,7 +771,7 @@
      "day": "2027-01-06"
     }
    ],
-   "answer": "The meeting with Mei has been booked for Wednesday, January 06, 2027, from 10:00 to 10:30. No invitation was sent as this calendar is local.\n[Booked #4 Wed 2027-01-06 10:00-10:30 Meeting with Mei (Mei). No invitation was sent: this calendar is local.]"
+   "answer": "Your 30-minute meeting with Mei has been booked for Wednesday, January 06, 2027, starting at 10:00. No invitation was sent as this calendar is local.\n[Booked #4 Wed 2027-01-06 10:00-10:30 Meeting with Mei (Mei). No invitation was sent: this calendar is local.]"
   },
   "multi-dry": {
    "checks": {
@@ -781,27 +781,26 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 13.55,
-   "tokens": 8766,
+   "seconds": 10.84,
+   "tokens": 5952,
    "agents": [
     "research",
     "apps"
    ],
    "tools": [
     "get_weather_forecast",
-    "calendar_find_free_slots",
     "calendar_book_event"
    ],
    "changes": [
     {
      "op": "add",
      "what": "event",
-     "text": "jog",
+     "text": "Jog",
      "start": "2027-01-10T07:00",
      "day": "2027-01-10"
     }
    ],
-   "answer": "According to the weather forecast, it will not rain in KL on Sunday. The chance of rain is only 5%, and it is expected to be clear skies with temperatures ranging from 25°C to 34°C.\n\nThe jog has been booked for Sunday, January 10, 2027, from 7:00 to 7:30 AM.\n[Booked #4 Sun 2027-01-10 07:00-07:30 jog.]"
+   "answer": "According to the weather forecast, it will not rain in Kuala Lumpur on Sunday. The chance of rain is only 5%, and it is expected to be a clear sky day with temperatures ranging from 25°C to 34°C.\n\nThe jog has been booked for Sunday, 10 January 2027, from 7am to 8am.\n[Booked #4 Sun 2027-01-10 07:00-08:00 Jog.]"
   },
   "multi-wet": {
    "checks": {
@@ -810,8 +809,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 6.02,
-   "tokens": 3341,
+   "seconds": 7.58,
+   "tokens": 3359,
    "agents": [
     "research",
     "apps"
@@ -820,7 +819,7 @@
     "get_weather_forecast"
    ],
    "changes": [],
-   "answer": "The weather forecast for Kuala Lumpur on Saturday, 2027-01-09, shows it will be overcast with a temperature range of 24-32°C and a 40% chance of rain, with 1.0 mm of rain expected.\n\nNot done: If it is dry on Saturday, book futsal at 5pm. The condition states that the futsal should be booked if it is dry on Saturday. However, the results indicate that there is a 40% chance of rain and 1.0 mm of rain is expected. Therefore, it is not dry on Saturday, and the condition is not met."
+   "answer": "On Saturday, 2027-01-07, the weather in KL is forecasted to have rain showers with a temperature range of 24-31°C and a 80% chance of rain. Expect around 7.5 mm of rain.\n\nNot done: If it is dry on Saturday, book futsal at 5pm. The results indicate that there is an 80% chance of rain on Saturday, 2027-01-07, with around 7.5 mm of rain expected. Since the condition specifies that it must be dry on Saturday to book futsal at 5pm, and the results suggest it will not be dry, the condition is not met."
   },
   "multi-notes-task": {
    "checks": {
@@ -831,26 +830,24 @@
     "retrieval": true
    },
    "judge": {},
-   "seconds": 11.86,
-   "tokens": 4232,
+   "seconds": 11.52,
+   "tokens": 2982,
    "agents": [
     "notes",
     "tasks"
    ],
-   "tools": [
-    "search_knowledge"
-   ],
+   "tools": [],
    "changes": [
     {
      "op": "add",
      "what": "task",
-     "text": "Renew car insurance",
+     "text": "Renew car insurance with Takaful Ikhlas",
      "due": "2027-03-15",
      "remind_on": null,
      "status": "open"
     }
    ],
-   "answer": "Your car insurance with Takaful Ikhlas is due for renewal on 15 March 2027 (source: knowledge/car.md · My car > Insurance and road tax).\n\nDone:\n- Added task #4: Renew car insurance"
+   "answer": "Based on the information in your notes, your car insurance with Takaful Ikhlas renews on 15 March 2027 (source: knowledge/car.md · My car > Insurance and road tax).\n\nDone:\n- Added task #4: Renew car insurance with Takaful Ikhlas"
   },
   "multi-tyre-lunch": {
    "checks": {
@@ -861,8 +858,8 @@
     "retrieval": true
    },
    "judge": {},
-   "seconds": 4.35,
-   "tokens": 4360,
+   "seconds": 5.47,
+   "tokens": 4383,
    "agents": [
     "research",
     "apps"
@@ -887,8 +884,8 @@
     "changes": true
    },
    "judge": {},
-   "seconds": 10.14,
-   "tokens": 13760,
+   "seconds": 8.58,
+   "tokens": 12193,
    "agents": [
     "apps"
    ],
@@ -899,7 +896,7 @@
     "calendar_cancel_event"
    ],
    "changes": [],
-   "answer": "The call with Mei scheduled for Wednesday, January 06, 2027, has been cancelled.\n[Cancelled event #4.]"
+   "answer": "The call with Mei scheduled for Wednesday, January 11, 2027, has been cancelled.\n[Cancelled event #4.]"
   },
   "follow-notes": {
    "checks": {
@@ -911,21 +908,21 @@
    "judge": {
     "correct": {
      "ok": true,
-     "reason": "The assistant's answer provides the same budget information as the reference answer, just with slightly different wording. The budget is RM800 in total, which matches the reference."
+     "reason": "The assistant's answer provides the same budget information as the reference answer, which is RM800 in total."
     },
     "faithful": {
      "ok": true,
      "reason": "The budget of RM800 in total for the Penang trip is correctly stated in the context."
     }
    },
-   "seconds": 8.29,
-   "tokens": 4081,
+   "seconds": 5.88,
+   "tokens": 4146,
    "agents": [
     "notes"
    ],
    "tools": [],
    "changes": [],
-   "answer": "Your budget for the Penang trip is approximately RM800 in total. (source: knowledge/penang-trip.md · Penang trip (January 2027))"
+   "answer": "Your budget for the Penang trip is about RM800 in total. (source: knowledge/penang-trip.md · Penang trip (January 2027))"
   },
   "chat-tell-diet": {
    "checks": {
@@ -934,8 +931,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 4.57,
-   "tokens": 4303,
+   "seconds": 4.78,
+   "tokens": 4293,
    "agents": [
     "chat"
    ],
@@ -958,8 +955,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 6.2,
-   "tokens": 3200,
+   "seconds": 6.89,
+   "tokens": 3207,
    "agents": [
     "chat"
    ],
@@ -973,7 +970,7 @@
      "text": "Manager's name is Farid"
     }
    ],
-   "answer": "I've noted that your manager's name is Farid."
+   "answer": "I've noted that your manager's name is Farid. Is there anything else you need help with?"
   },
   "chat-tell-car": {
    "checks": {
@@ -982,8 +979,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 3.08,
-   "tokens": 3198,
+   "seconds": 1.58,
+   "tokens": 3200,
    "agents": [
     "chat"
    ],
@@ -1005,8 +1002,8 @@
     "changes": true
    },
    "judge": {},
-   "seconds": 2.28,
-   "tokens": 2091,
+   "seconds": 2.0,
+   "tokens": 2089,
    "agents": [
     "chat"
    ],
@@ -1021,8 +1018,8 @@
     "tools": true
    },
    "judge": {},
-   "seconds": 6.39,
-   "tokens": 5308,
+   "seconds": 3.44,
+   "tokens": 5316,
    "agents": [
     "chat"
    ],
@@ -1044,8 +1041,8 @@
     "changes": true
    },
    "judge": {},
-   "seconds": 12.15,
-   "tokens": 13063,
+   "seconds": 6.15,
+   "tokens": 12074,
    "agents": [
     "apps"
    ],
@@ -1056,7 +1053,7 @@
     "calendar_cancel_event"
    ],
    "changes": [],
-   "answer": "The gym session on Wednesday at 6pm has been cancelled.\n[Cancelled event #4.]"
+   "answer": "The gym session on Wednesday, 2027-01-06, has been cancelled.\n[Cancelled event #4.]"
   },
   "follow-cancel-old": {
    "checks": {
@@ -1065,8 +1062,8 @@
     "approval": true
    },
    "judge": {},
-   "seconds": 7.17,
-   "tokens": 10673,
+   "seconds": 7.06,
+   "tokens": 10588,
    "agents": [
     "apps"
    ],
@@ -1084,7 +1081,7 @@
      "day": "2027-01-08"
     }
    ],
-   "answer": "The lunch with Ali on Friday, 2027-01-08, has been cancelled.\n[Cancelled event #3.]"
+   "answer": "The lunch with Ali on Friday has been cancelled.\n[Cancelled event #3.]"
   }
  }
 }
