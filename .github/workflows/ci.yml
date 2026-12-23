@@ -33,7 +33,7 @@ jobs:
       LUCY_TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/lucy_test
       LUCY_TEST_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v5
       - run: uv export --locked --no-dev --no-emit-project -o requirements.txt
       - run: uvx pip-audit==2.10.1 --require-hashes --disable-pip -r requirements.txt
@@ -64,7 +64,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker build -t lucy:local .
       - name: It starts, and refuses to run without a secret
         run: |
