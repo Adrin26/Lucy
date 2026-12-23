@@ -23,11 +23,15 @@ from langchain_core.callbacks import BaseCallbackHandler
 from lucy.api.limits import Busy, open_limits
 from lucy.api.users import Users
 from lucy.assemble import open_lucy
+from lucy.briefing import Inbox, day_events, tick, user_data, write_briefing
 from lucy.config import Settings
+from lucy.dates import local_now
 from lucy.db import connect
 from lucy.graph.run import carry_on, pending_approval, resume, send, unfinished
 from lucy.jobs import Jobs, work
 from lucy.knowledge.index import open_knowledge
+from lucy.llm.models import get_chat_model
+from lucy.telegram import Links, start_bot
 
 log = logging.getLogger("lucy.service")
 
@@ -45,6 +49,10 @@ CREATE TABLE IF NOT EXISTS replies (
     user_id TEXT NOT NULL, key TEXT NOT NULL,
     request TEXT NOT NULL, reply TEXT NOT NULL, created REAL NOT NULL,
     PRIMARY KEY (user_id, key)
+);
+CREATE TABLE IF NOT EXISTS titles (
+    user_id TEXT NOT NULL, name TEXT NOT NULL, title TEXT NOT NULL,
+    PRIMARY KEY (user_id, name)
 );
 """
 KEEP_REPLIES = 86400.0
@@ -167,6 +175,31 @@ def ingest_alone(settings: Settings, user: str) -> str:
         return _ingest(kb, notes_folder(settings, user))
 
 
+def brief(settings: Settings, db, job) -> str:
+    """Write one briefing. Safe to repeat: the key exists once."""
+    mine = settings_for(settings, job.user_id)
+    inbox = Inbox(db)
+    if inbox.has(job.user_id, job.data["key"]):
+        return "sent before"
+    text = write_briefing(mine, inbox.preferences(job.user_id), get_chat_model(mine), db)
+    inbox.add(job.user_id, job.data["key"], "briefing", text)
+    return "sent"
+
+
+def job_handlers(settings: Settings, db, ingest: Callable) -> dict:
+    return {"ingest": ingest, "briefing": lambda job: brief(settings, db, job)}
+
+
+def ticker(settings: Settings, db, users: Users, jobs: Jobs) -> Callable[[], None]:
+    inbox = Inbox(db)
+
+    def now() -> None:
+        inbox.clean()
+        tick(users.names(), inbox, jobs, lambda u: settings_for(settings, u), db)
+
+    return now
+
+
 # ---------- runs ----------
 
 
@@ -220,16 +253,24 @@ class Service:
         self.db = connect(settings)
         self.db.create(SCHEMA)
         self.users, self.jobs = Users(self.db), Jobs(self.db)
+        self.inbox, self.links = Inbox(self.db), Links(self.db)
         self.limits = open_limits(settings)
         self._shared = self._open_shared() if settings.database_url else None
         self.lucys = Lucys(settings, self._shared, opener)
         self.pool = ThreadPoolExecutor(settings.max_runs, thread_name_prefix="run")
         self.waiting, self.mutex = 0, threading.Lock()
-        self.worker = None
+        self.worker = self.bot = None
+        if settings.telegram_token and not settings.database_url:
+            self.bot = start_bot(self)  # with Postgres, `lucy telegram` is its own process
         if not (settings.database_url and settings.qdrant_url):
             # The embedded index allows one process, so this one does the jobs too.
+            handlers = job_handlers(settings, self.db, self._ingest)
+            clock = ticker(settings, self.db, self.users, self.jobs)
             self.worker = threading.Thread(
-                target=work, args=(self.jobs, {"ingest": self._ingest}, self.stop), daemon=True
+                target=work,
+                args=(self.jobs, handlers, self.stop),
+                kwargs={"tick": clock},
+                daemon=True,
             )
             self.worker.start()
 
@@ -243,6 +284,8 @@ class Service:
 
     def close(self) -> None:
         self.stop.set()
+        if self.bot:
+            self.bot.join(timeout=40)
         self.pool.shutdown(wait=True)  # finish the answers that are running
         if self.worker:
             self.worker.join(timeout=30)
@@ -394,6 +437,13 @@ class Service:
             " ON CONFLICT (user_id, name) DO UPDATE SET used = excluded.used",
             (run.user, run.thread, now),
         )
+        if "text" in run.body:  # the first message names the conversation
+            title = " ".join(run.body["text"].split())[:80]
+            self.db.execute(
+                "INSERT INTO titles (user_id, name, title) VALUES (?, ?, ?)"
+                " ON CONFLICT (user_id, name) DO NOTHING",
+                (run.user, run.thread, title),
+            )
         if run.key:
             self.db.execute("DELETE FROM replies WHERE created < ?", (time.time() - KEEP_REPLIES,))
             self.db.execute(
@@ -426,10 +476,31 @@ class Service:
 
     def threads(self, user: str) -> list[dict]:
         rows = self.db.execute(
-            "SELECT name, used FROM threads WHERE user_id = ? ORDER BY used DESC LIMIT 200",
+            "SELECT t.name, t.used, COALESCE(n.title, t.name) AS title FROM threads t"
+            " LEFT JOIN titles n ON n.user_id = t.user_id AND n.name = t.name"
+            " WHERE t.user_id = ? ORDER BY t.used DESC LIMIT 200",
             (user,),
         )
-        return [{"name": r["name"], "used": r["used"]} for r in rows]
+        return [{"name": r["name"], "used": r["used"], "title": r["title"]} for r in rows]
+
+    def today(self, user: str) -> dict:
+        now = local_now()
+        with user_data(settings_for(self.settings, user), self.db) as (calendar, tasks):
+            events, open_ones = day_events(calendar, now.date()), tasks.list_tasks()
+        return {
+            "now": now.isoformat(timespec="minutes"),
+            "events": [
+                {
+                    "id": e.id,
+                    "title": e.title,
+                    "start": e.start.isoformat(timespec="minutes"),
+                    "end": e.end.isoformat(timespec="minutes"),
+                    "attendees": e.attendees,
+                }
+                for e in events
+            ],
+            "tasks": [{"id": t.id, "title": t.title, "due": t.due} for t in open_ones],
+        }
 
     def read_thread(self, user: str, thread: str) -> dict:
         thread_id = f"{user}:{thread}"
@@ -451,9 +522,10 @@ class Service:
             with self.limits.lock(thread_id), self.lucys.use(user) as lucy:
                 lucy.memory.checkpointer.delete_thread(thread_id)
                 lucy.traces.delete_thread(thread_id)  # they hold the same text
-                self.db.execute(
-                    "DELETE FROM threads WHERE user_id = ? AND name = ?", (user, thread)
-                )
+                for table in ("threads", "titles"):
+                    self.db.execute(
+                        f"DELETE FROM {table} WHERE user_id = ? AND name = ?", (user, thread)
+                    )
                 # Saved replies hold the text too, and do not name their conversation.
                 self.db.execute("DELETE FROM replies WHERE user_id = ?", (user,))
         except Busy:

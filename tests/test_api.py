@@ -36,7 +36,7 @@ class FakeKb:
         return SimpleNamespace(added=files, updated=[], removed=[])
 
 
-class Server:
+class Server:  # also used by test_briefing.py
     def __init__(self, settings):
         self.settings = settings
         self.fake = FakeStructured()
@@ -120,7 +120,7 @@ def server(service_settings):
 
 
 def test_everything_needs_a_login(server):
-    open_paths = {"/login", "/health/live", "/health/ready"}
+    open_paths = {"/login", "/session", "/health/live", "/health/ready"}
     tried = 0
     for path, methods in server.app.openapi()["paths"].items():
         for method in methods:
@@ -142,6 +142,27 @@ def test_wrong_logins_are_limited(server):
     assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
 
 
+def test_browser_login(server):
+    server.headers("ana")
+    r = server.client.post("/session", data={"username": "ana", "password": PASSWORD})
+    cookie = r.headers["set-cookie"].lower()
+    assert r.status_code == 204 and "httponly" in cookie and "samesite=strict" in cookie
+    assert "max-age=604800" in cookie  # 7 days
+    ours = {"X-Lucy-Web": "1"}
+    assert server.client.get("/tasks", headers=ours).status_code == 200
+    assert server.client.get("/tasks").status_code == 401  # a request made by another site
+    server.client.delete("/session")
+    assert server.client.get("/tasks", headers=ours).status_code == 401
+
+
+def test_page_runs_only_our_scripts(server):
+    r = server.client.get("/")
+    assert "script-src 'self'" in r.headers["Content-Security-Policy"]
+    assert "<script>" not in r.text and "style=" not in r.text  # the policy would block them
+    script = server.client.get("/web/app.js").text
+    assert "innerHTML" not in script and "insertAdjacentHTML" not in script
+
+
 # ---------- messages ----------
 
 
@@ -149,7 +170,8 @@ def test_message_and_history(server):
     server.script(go("chat"))
     r = server.say("hello")
     assert r.status_code == 200 and r.json()["answer"] == "chat answer"
-    assert server.call("GET", "/threads").json()[0]["name"] == "main"
+    [thread] = server.call("GET", "/threads").json()
+    assert (thread["name"], thread["title"]) == ("main", "hello")
     assert server.call("GET", "/threads/main").json()["messages"] == [
         {"from": "user", "text": "hello"},
         {"from": "lucy", "text": "chat answer"},

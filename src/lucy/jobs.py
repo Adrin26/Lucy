@@ -32,6 +32,7 @@ LEASE = 600.0
 MAX_TRIES = 8
 FIRST_WAIT = 5.0  # then 10, 20, 40...: backoff, about 10 minutes in total
 KEEP = 7 * 86400  # finished jobs
+TICK = 20.0
 
 log = logging.getLogger("lucy.jobs")
 
@@ -52,11 +53,12 @@ class Jobs:
         self.db, self.clock = db, clock
         db.create(SCHEMA)
 
-    def add(self, user_id: str, kind: str, **data) -> str:
-        job_id, now = uuid.uuid4().hex, self.clock()
+    def add(self, user_id: str, kind: str, once: str | None = None, **data) -> str:
+        """`once`: a name for this job. A second job with the same name is not added."""
+        job_id, now = once or uuid.uuid4().hex, self.clock()
         self.db.execute(
             "INSERT INTO jobs (id, user_id, kind, data, status, run_at, created)"
-            " VALUES (?, ?, ?, ?, 'waiting', ?, ?)",
+            " VALUES (?, ?, ?, ?, 'waiting', ?, ?) ON CONFLICT (id) DO NOTHING",
             (job_id, user_id, kind, json.dumps(data), now, now),
         )
         return job_id
@@ -144,14 +146,24 @@ def run_one(jobs: Jobs, handlers: dict[str, Callable[[Job], str]]) -> bool:
     return True
 
 
-def work(jobs: Jobs, handlers: dict, stop: threading.Event, idle: float = 1.0) -> None:
-    """The worker loop. Problems with the database do not end it: it waits and goes on."""
-    cleaned = 0.0
+def work(
+    jobs: Jobs,
+    handlers: dict,
+    stop: threading.Event,
+    idle: float = 1.0,
+    tick: Callable[[], None] = lambda: None,
+) -> None:
+    """The worker loop. Problems with the database do not end it: it waits and goes on.
+    `tick` runs every TICK seconds, for things that must happen at a certain time."""
+    cleaned = ticked = 0.0
     while not stop.is_set():
         try:
             if time.time() - cleaned > 3600:
                 jobs.clean()
                 cleaned = time.time()
+            if time.time() - ticked > TICK:
+                ticked = time.time()
+                tick()
             busy = run_one(jobs, handlers)
         except Exception as e:  # noqa: BLE001
             log.error("worker problem", extra={"failed_with": type(e).__name__})

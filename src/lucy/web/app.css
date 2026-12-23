@@ -1,0 +1,144 @@
+/* Enamel white, pandan green, egg-yolk yellow. The yellow means one thing: Lucy needs your
+   decision. Nothing else on the page may use it. */
+:root {
+  color-scheme: light dark;
+  --enamel: light-dark(#f3f8f6, #0f211b);
+  --tile: light-dark(#dfece6, #1a332a);
+  --line: light-dark(#b9d0c6, #33564a);
+  --ink: light-dark(#143d30, #e2f0ea);
+  --soft: light-dark(#4b6d61, #9dbdb0);
+  --pandan: light-dark(#1b6b4f, #63c39b);
+  --on-pandan: light-dark(#ffffff, #0b1f18);
+  --yolk: #f0b429;
+  --hibiscus: light-dark(#b3203f, #ff8fa3);
+  --label: "Bahnschrift", "DIN Alternate", "Barlow", "Roboto Condensed", sans-serif;
+  --body: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--enamel); color: var(--ink); font: 1rem/1.55 var(--body); }
+h1, h2, h3, button, time { font-family: var(--label); }
+h1 { font-size: 1.75rem; line-height: 1.1; margin: 0; font-weight: 600; }
+h2 { font-size: 1.3rem; line-height: 1.2; margin: 0; font-weight: 600; }
+h3 { font-size: 1.05rem; margin: 1.25rem 0 .4rem; font-weight: 600; }
+ul { list-style: none; margin: 0; padding: 0; }
+button, input, select, textarea { font-size: 1rem; color: inherit; }
+button {
+  background: none; border: 1px solid var(--line); border-radius: 4px;
+  padding: .5rem .8rem; cursor: pointer; min-height: 2.5rem;
+}
+button:hover { border-color: var(--pandan); }
+button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--pandan); border-color: var(--pandan); color: var(--on-pandan); }
+input, select, textarea {
+  font-family: var(--body); background: light-dark(#fff, #0b1914);
+  border: 1px solid var(--line); border-radius: 4px; padding: .5rem .65rem; width: 100%;
+}
+input[type=checkbox] { width: 1.15rem; height: 1.15rem; accent-color: var(--pandan); }
+:focus-visible { outline: 3px solid var(--pandan); outline-offset: 2px; }
+.problem { color: var(--hibiscus); margin: 0; }
+.problem:empty { display: none; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.login { min-height: 100%; display: grid; place-items: center; padding: 1.5rem; }
+.login form { display: grid; gap: 1rem; width: min(21rem, 100%); }
+.login h1 { font-size: 3rem; }
+.login p { margin: 0; }
+label { display: grid; gap: .3rem; }
+
+.app { height: 100dvh; display: grid; grid-template-columns: 15rem minmax(0, 1fr) 20rem; }
+.side { background: var(--tile); padding: 1.25rem 1rem; display: flex; flex-direction: column; gap: 1rem; min-height: 0; }
+#threads { flex: 1; overflow-y: auto; margin: 0 -.5rem; }
+#threads li { display: flex; border-radius: 4px; }
+#threads li:has([aria-current]) { background: var(--enamel); }
+#threads button { border: 0; text-align: left; }
+#threads .open { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--body); padding: .5rem; }
+#threads .remove { opacity: 0; padding: .5rem; color: var(--soft); }
+#threads li:hover .remove, #threads .remove:focus-visible { opacity: 1; }
+.side-end { display: flex; gap: .5rem; }
+
+.talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.messages { flex: 1; overflow-y: auto; padding: 2rem clamp(1rem, 5vw, 3.5rem); display: flex; flex-direction: column; gap: 1.4rem; }
+.messages > * { max-width: 68ch; }
+.said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.said.user { align-self: flex-end; background: var(--tile); padding: .55rem .9rem; border-radius: 12px 12px 2px 12px; max-width: min(68ch, 80%); }
+.receipt { display: block; color: var(--soft); font-size: .9rem; margin-top: .35rem; }
+.start { margin: auto 0; }
+.start h2 { font-size: 1.9rem; margin-bottom: 1rem; }
+.start ul { display: grid; gap: .5rem; justify-items: start; }
+.start button { font-family: var(--body); text-align: left; }
+.status { color: var(--soft); margin: 0; min-height: 1.6rem; padding: 0 clamp(1rem, 5vw, 3.5rem); }
+.status.wrong { color: var(--hibiscus); }
+.ask { display: flex; gap: .6rem; align-items: flex-end; padding: .5rem clamp(1rem, 5vw, 3.5rem) 1.5rem; }
+.ask textarea { resize: none; max-height: 11rem; line-height: 1.5; }
+
+/* The order slip: what Lucy wants to do, waiting for your yes. */
+.slip {
+  --bite: 9px;
+  background: var(--yolk); color: #2b2005; width: min(27rem, 100%);
+  padding: 1.1rem 1.25rem calc(1.1rem + var(--bite));
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--bite)) 100%;
+}
+.slip h3 { margin: 0 0 .5rem; font-size: 1.2rem; }
+.slip li { padding: .5rem 0; border-top: 1px dashed #2b200577; overflow-wrap: anywhere; }
+.slip li div { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); }
+.slip .row { margin-top: .6rem; }
+.slip button { border-color: #2b2005; }
+.slip button.main { background: #2b2005; color: #fff4d6; }
+.slip input { background: #fff8e4; border-color: #2b2005; color: #2b2005; }
+.slip :focus-visible { outline-color: #2b2005; }
+.row { display: flex; flex-wrap: wrap; gap: .5rem; }
+.row:not(:has(> :not([hidden]))) { display: none; }
+.row.end { justify-content: flex-end; }
+
+.day { border-left: 1px solid var(--line); overflow-y: auto; padding: 1.25rem; min-height: 0; }
+.day header button { white-space: nowrap; }
+.day h2 { font-size: 1.15rem; }
+.day header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.notices { display: grid; gap: .6rem; margin-top: 1rem; }
+.notices:empty { display: none; }
+.notice { background: var(--tile); padding: .75rem .9rem; border-radius: 4px; }
+.notice.new { box-shadow: inset 4px 0 var(--pandan); }
+.notice summary { cursor: pointer; font-family: var(--label); }
+.notice p { white-space: pre-wrap; margin: .5rem 0 0; overflow-wrap: anywhere; }
+/* One hour is always the same height, so a long meeting looks long. */
+.ruler { --hour: 2.6rem; position: relative; margin: 1.5rem 0; }
+.ruler .hour { height: var(--hour); border-top: 1px solid var(--line); }
+.ruler .hour time { position: relative; top: -.75em; background: var(--enamel); padding-right: .5rem; color: var(--soft); font-size: .85rem; }
+.event { position: absolute; left: 3.2rem; right: 0; background: var(--pandan); color: var(--on-pandan); border-radius: 3px; padding: 0 .5rem; overflow: hidden; font-size: .85rem; line-height: 1.25rem; border: 1px solid var(--enamel); }
+.now { position: absolute; left: 2.6rem; right: 0; height: 2px; background: var(--hibiscus); }
+.now::before { content: ""; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: inherit; }
+.ruler.empty::after { content: "Nothing planned"; position: absolute; left: 3.4rem; top: .4rem; color: var(--soft); }
+.tasks li { padding: .4rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.tasks .due { color: var(--soft); font-size: .9rem; display: block; }
+.tasks .late { color: var(--hibiscus); }
+
+dialog { background: var(--enamel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; width: min(30rem, calc(100vw - 2rem)); padding: 1.5rem; }
+dialog::backdrop { background: #0b1f1899; }
+dialog form { display: grid; gap: .9rem; }
+dialog h3 { margin-bottom: 0; }
+dialog p { margin: 0; }
+dialog p:empty { display: none; }
+.check { display: flex; align-items: center; gap: .6rem; }
+.tabs { display: none; }
+
+@media (max-width: 1050px) {
+  .app { grid-template-columns: 13rem minmax(0, 1fr) 17rem; }
+}
+@media (max-width: 820px) {
+  .app { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .side, .talk, .day { grid-area: 1 / 1; display: none; border: 0; }
+  .app[data-view=threads] .side, .app[data-view=chat] .talk { display: flex; }
+  .app[data-view=day] .day { display: block; }
+  #threads .remove { opacity: 1; }
+  .messages { padding-top: 1.25rem; }
+  .ask { padding-bottom: .75rem; }
+  .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--line); background: var(--tile); }
+  .tabs button { border: 0; border-radius: 0; min-height: 3.2rem; }
+  .tabs [aria-pressed=true] { box-shadow: inset 0 3px var(--pandan); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .slip { animation: print .35s ease-out; }
+  @keyframes print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+}

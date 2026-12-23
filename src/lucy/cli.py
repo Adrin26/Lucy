@@ -9,6 +9,7 @@ uv run lucy assistant                # main assistant: tools, notes, tasks, apps
 uv run lucy apps                     # connected apps (MCP) and their permissions
 uv run lucy calendar                 # upcoming events
 uv run lucy serve                    # Phase 9: the HTTP service
+uv run lucy briefing                 # Phase 10: your day in one page
 uv run lucy worker                   # background jobs, for more than one process
 uv run lucy users add NAME           # give somebody a login
 """
@@ -498,7 +499,8 @@ def cmd_worker(args: argparse.Namespace) -> None:
     import threading
 
     from lucy.api.logs import setup_logs
-    from lucy.api.service import ingest_alone
+    from lucy.api.service import ingest_alone, job_handlers, ticker
+    from lucy.api.users import Users
     from lucy.db import open_db
     from lucy.jobs import Jobs, work
 
@@ -510,7 +512,41 @@ def cmd_worker(args: argparse.Namespace) -> None:
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: stop.set())
     with open_db(settings, size=2) as db:
-        work(Jobs(db), {"ingest": lambda job: ingest_alone(settings, job.user_id)}, stop)
+        jobs = Jobs(db)
+        handlers = job_handlers(settings, db, lambda job: ingest_alone(settings, job.user_id))
+        work(jobs, handlers, stop, tick=ticker(settings, db, Users(db), jobs))
+
+
+def cmd_telegram(args: argparse.Namespace) -> None:
+    import signal
+
+    from lucy.api.logs import setup_logs
+    from lucy.api.service import Service
+    from lucy.telegram import start_bot
+
+    settings = get_settings()
+    if not settings.telegram_token:
+        raise SystemExit("Put LUCY_TELEGRAM_TOKEN in .env first (from @BotFather).")
+    if not settings.database_url:
+        raise SystemExit("Without Postgres, `lucy serve` runs the bot itself.")
+    setup_logs()
+    service = Service(settings)
+    for name in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(name, lambda *_: service.stop.set())
+    service.bot = start_bot(service)
+    while service.bot.is_alive():
+        service.bot.join(1)
+    service.close()
+
+
+def cmd_briefing(args: argparse.Namespace) -> None:
+    from lucy.briefing import Inbox, write_briefing
+    from lucy.db import open_db
+
+    settings = get_settings()
+    with open_db(settings) as db:
+        preferences = Inbox(db).preferences(settings.user_id)
+        print(write_briefing(settings, preferences, get_chat_model(settings), db))
 
 
 def cmd_users(args: argparse.Namespace) -> None:
@@ -628,6 +664,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_serve)
 
     sub.add_parser("worker", help="run background jobs").set_defaults(func=cmd_worker)
+
+    sub.add_parser("telegram", help="run the Telegram bot").set_defaults(func=cmd_telegram)
+    sub.add_parser("briefing", help="your day in one page").set_defaults(func=cmd_briefing)
 
     p = sub.add_parser("users", help="logins for the service: add, password, list")
     p.add_argument("action", choices=["add", "password", "list"])

@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     # Signs the login tokens. At least 32 random characters.
     jwt_secret: SecretStr | None = None
     token_minutes: int = Field(default=60, gt=0)
+    # A login in the browser lasts longer. A new password ends it at once.
+    web_login_days: int = Field(default=7, gt=0)
     # Limits per user, so one person (or a stuck script) cannot use up everything.
     requests_per_minute: int = Field(default=20, gt=0)
     tokens_per_day: int = Field(default=500_000, gt=0)
@@ -90,6 +92,10 @@ class Settings(BaseSettings):
     fallback_models: list[str] = []
     # Seconds to wait before the 2nd, 3rd... try of a model that does not answer.
     model_retry_waits: list[float] = [0.5, 2.0]
+
+    # ---- Phase 10: Telegram (optional) ----
+    # From @BotFather. Empty = no Telegram. Messages then pass through Telegram's servers.
+    telegram_token: SecretStr | None = None
 
     @property
     def qdrant_path(self) -> Path:

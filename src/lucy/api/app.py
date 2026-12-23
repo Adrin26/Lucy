@@ -1,12 +1,17 @@
 """The HTTP interface. It only translates: the rules are in service.py.
 
     POST /login                       name + password -> token
+    POST /session, DELETE /session    the same for a browser, with a cookie
+    GET  /                            the web page (lucy/web)
     POST /threads/{name}/messages     {"text", "stream"}
     POST /threads/{name}/approval     {"id", "decision", "feedback", "stream"}
     GET  /threads, /threads/{name}    DELETE /threads/{name}
     GET  /tasks, /memories, /usage    DELETE /memories/{id}
     PUT  /notes/{file}                DELETE /notes/{file}   -> a background job
     GET  /jobs/{id}
+    GET  /today, /notices             POST /notices/seen, /briefing
+    GET  /preferences                 PUT /preferences
+    POST /telegram/code               DELETE /telegram
     GET  /health/live, /health/ready
 
 With "stream": true the reply is a stream of events: step, then answer, approval or error.
@@ -22,20 +27,24 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import date
+from pathlib import Path as FilePath
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, Path, Request, UploadFile
+from fastapi import Depends, FastAPI, Header, Path, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, model_validator
 from sse_starlette import EventSourceResponse
 
 from lucy.api.logs import request_id
 from lucy.api.service import Problem, Run, Service, notes_folder
+from lucy.briefing import Preferences
 from lucy.config import Settings
 from lucy.knowledge.loaders import SUPPORTED
 from lucy.memory import long_term
+from lucy.telegram import CODE_MINUTES
 
 log = logging.getLogger("lucy.http")
 
@@ -64,6 +73,24 @@ class Decision(BaseModel):
         return self
 
 
+class Wishes(BaseModel):
+    briefing_time: str = Field(pattern=r"^(([01]\d|2[0-3]):[0-5]\d)?$")
+    city: str = Field(max_length=60)
+    nudge_minutes: int = Field(ge=0, le=240)
+
+
+COOKIE = "lucy_session"
+PAGE_HEADERS = {
+    # Only our own files: text from Lucy or a note can never run as a script.
+    "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; "
+    "img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+    "frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-cache",
+}
+
+
 def create_app(settings: Settings, **service_options) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -72,15 +99,22 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
         await run_in_threadpool(app.state.service.close)
 
     app = FastAPI(title="Lucy", lifespan=lifespan)
-    bearer = OAuth2PasswordBearer(tokenUrl="login")
+    bearer = OAuth2PasswordBearer(tokenUrl="login", auto_error=False)
+    pages = FilePath(__file__).parent.parent / "web"
 
     def service(request: Request) -> Service:
         return request.app.state.service
 
     Lucy = Annotated[Service, Depends(service)]
 
-    def user(lucy: Lucy, token: Annotated[str, Depends(bearer)]) -> str:
-        if name := lucy.users.from_token(token, settings):
+    def user(
+        request: Request, lucy: Lucy, token: Annotated[str | None, Depends(bearer)] = None
+    ) -> str:
+        # The browser sends the cookie by itself, also when another site makes the request.
+        # Another site cannot add this header, so without it the cookie does not count.
+        if token is None and request.headers.get("X-Lucy-Web"):
+            token = request.cookies.get(COOKIE)
+        if token and (name := lucy.users.from_token(token, settings)):
             return name
         raise Problem(401, "not_logged_in", "Log in again.")
 
@@ -128,8 +162,11 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
 
     # ---------- login ----------
 
-    @app.post("/login")
-    def login(lucy: Lucy, request: Request, form: Annotated[OAuth2PasswordRequestForm, Depends()]):
+    Form = Annotated[OAuth2PasswordRequestForm, Depends()]
+
+    def check_login(
+        lucy: Service, request: Request, form: OAuth2PasswordRequestForm, minutes: int
+    ) -> str:
         address = request.client.host if request.client else "?"
         for key, limit in ((f"login:{address}", 30), (f"login:{address}:{form.username}", 8)):
             if wait := lucy.limits.hit(key, limit, 300):
@@ -137,11 +174,36 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
         if not lucy.users.login(form.username, form.password):
             log.warning("login refused")
             raise Problem(401, "wrong_login", "Wrong name or password.")
-        return {
-            "access_token": lucy.users.token(form.username, settings),
-            "token_type": "bearer",
-            "expires_in": settings.token_minutes * 60,
-        }
+        return lucy.users.token(form.username, settings, minutes)
+
+    @app.post("/login")
+    def login(lucy: Lucy, request: Request, form: Form):
+        token = check_login(lucy, request, form, settings.token_minutes)
+        seconds = settings.token_minutes * 60
+        return {"access_token": token, "token_type": "bearer", "expires_in": seconds}
+
+    @app.post("/session", status_code=204)
+    def start_session(lucy: Lucy, request: Request, response: Response, form: Form) -> None:
+        """For the web page: scripts cannot read this cookie, so they cannot steal it."""
+        minutes = settings.web_login_days * 24 * 60
+        response.set_cookie(
+            COOKIE,
+            check_login(lucy, request, form, minutes),
+            max_age=minutes * 60,
+            httponly=True,
+            samesite="strict",
+            secure=request.url.scheme == "https",
+        )
+
+    @app.delete("/session", status_code=204)
+    def end_session(response: Response) -> None:
+        response.delete_cookie(COOKIE)
+
+    @app.get("/", include_in_schema=False)
+    def page():
+        return FileResponse(pages / "index.html", headers=PAGE_HEADERS)
+
+    app.mount("/web", StaticFiles(directory=pages), name="web")
 
     # ---------- talking to Lucy ----------
 
@@ -225,6 +287,46 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
     @app.get("/usage")
     def usage(lucy: Lucy, who: User):
         return lucy.usage(who)
+
+    # ---------- what Lucy does by herself ----------
+
+    @app.get("/today")
+    def today(lucy: Lucy, who: User):
+        return lucy.today(who)
+
+    @app.get("/notices")
+    def notices(lucy: Lucy, who: User):
+        return lucy.inbox.recent(who)
+
+    @app.post("/notices/seen", status_code=204)
+    def seen(lucy: Lucy, who: User) -> None:
+        lucy.inbox.mark_seen(who)
+
+    @app.post("/briefing", status_code=202)
+    def briefing(lucy: Lucy, who: User):
+        """A briefing now, beside the one of the morning."""
+        if wait := lucy.limits.hit(f"briefing:{who}", 5, 300):
+            raise Problem(429, "too_many_requests", "Too many briefings. Wait a little.", wait)
+        return {"job": lucy.jobs.add(who, "briefing", key=f"briefing now {uuid.uuid4().hex}")}
+
+    @app.get("/preferences")
+    def preferences(lucy: Lucy, who: User):
+        telegram = {"available": bool(settings.telegram_token), "linked": lucy.links.linked(who)}
+        return vars(lucy.inbox.preferences(who)) | {"telegram": telegram}
+
+    @app.put("/preferences", status_code=204)
+    def set_preferences(lucy: Lucy, who: User, body: Wishes) -> None:
+        lucy.inbox.set_preferences(who, Preferences(**body.model_dump()))
+
+    @app.post("/telegram/code")
+    def telegram_code(lucy: Lucy, who: User):
+        if not settings.telegram_token:
+            raise Problem(404, "no_telegram", "Telegram is not set up on this server.")
+        return {"code": lucy.links.new_code(who), "minutes": CODE_MINUTES}
+
+    @app.delete("/telegram", status_code=204)
+    def telegram_unlink(lucy: Lucy, who: User) -> None:
+        lucy.links.unlink(who)
 
     # ---------- notes: saved now, indexed in the background ----------
 

@@ -16,6 +16,7 @@ x-lucy: &lucy
     LUCY_OLLAMA_HOST: ${LUCY_DOCKER_OLLAMA_HOST:-http://host.docker.internal:11434}
     LUCY_MODEL: ${LUCY_MODEL:-qwen2.5:7b}
     LUCY_FALLBACK_MODELS: ${LUCY_FALLBACK_MODELS:-["llama3.2:latest"]}
+    LUCY_TELEGRAM_TOKEN: ${LUCY_TELEGRAM_TOKEN:-}
     TZ: ${LUCY_TZ:-Asia/Kuala_Lumpur}
   extra_hosts: ["host.docker.internal:host-gateway"] # needed on Linux
   volumes: [data:/data]
@@ -41,6 +42,13 @@ services:
   worker:
     <<: *lucy
     command: ["lucy", "worker"]
+    stop_grace_period: 60s
+
+  # Optional: docker compose --profile telegram up -d   (needs LUCY_TELEGRAM_TOKEN in .env)
+  telegram:
+    <<: *lucy
+    profiles: [telegram]
+    command: ["lucy", "telegram"]
     stop_grace_period: 60s
 
   # No ports for these three: only the containers above can reach them.

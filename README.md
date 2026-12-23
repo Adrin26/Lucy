@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 9 (production backend) · notes in [docs/learn](docs/learn/)
+**Current phase:** 10 (interfaces and proactivity) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -94,15 +94,18 @@ Put your own notes in `knowledge/` (git-ignored) or ingest any folder. Close
 
 Conversations, memories, tasks and the vector index are saved in `data/` (git-ignored).
 
-As a service, for several people (Docker; see docs/learn/phase-9-production-backend.md for the two
+As a service with a web page, a morning briefing and reminders (Docker; see docs/learn/phase-9-production-backend.md for the two
 secrets it needs in `.env`):
 
 ```powershell
 docker compose up -d --build
-docker compose exec api lucy users add yourname   # then open http://localhost:8400/docs
+docker compose exec api lucy users add yourname   # then open http://localhost:8400
 docker compose logs -f api
 docker compose down                               # stops it; your data stays in the volumes
 ```
+
+`uv run lucy briefing` prints your day in the terminal. Telegram is optional: see
+docs/learn/phase-10-interfaces-and-proactivity.md.
 
 Or without Docker, with SQLite: `uv run lucy users add yourname`, then `uv run lucy serve`.
 
@@ -168,6 +171,9 @@ src/lucy/
 ├── tracing.py        # Phase 8: local traces of every run
 ├── assemble.py       # opens and connects all parts
 ├── api/              # Phase 9: HTTP service: logins, limits, runs, JSON logs
+├── briefing.py       # Phase 10: morning briefing, reminders, the clock
+├── web/              # Phase 10: the web page (HTML, CSS, JavaScript; no build)
+├── telegram.py       # Phase 10: optional Telegram bot
 ├── db.py             # Phase 9: one interface for SQLite and Postgres
 ├── jobs.py           # Phase 9: background jobs
 ├── llm/resilient.py  # Phase 9: retry, fallback model, circuit breaker

@@ -86,11 +86,12 @@ class Users:
         row = self._get(name)
         return password_ok(password, row["password"] if row else _NOBODY) and row is not None
 
-    def token(self, name: str, settings: Settings) -> str:
+    def token(self, name: str, settings: Settings, minutes: int | None = None) -> str:
+        minutes = settings.token_minutes if minutes is None else minutes
         claims = {
             "sub": name,
             "ver": self._get(name)["version"],
-            "exp": datetime.now(UTC) + timedelta(minutes=settings.token_minutes),
+            "exp": datetime.now(UTC) + timedelta(minutes=minutes),
         }
         return jwt.encode(claims, settings.jwt_secret.get_secret_value(), ALGORITHM)
 
