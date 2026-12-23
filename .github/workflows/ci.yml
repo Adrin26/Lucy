@@ -34,7 +34,7 @@ jobs:
       LUCY_TEST_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
       - run: uv sync --locked
@@ -56,7 +56,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv export --locked --no-dev --no-emit-project -o requirements.txt
       - run: uvx pip-audit==2.10.1 --require-hashes --disable-pip -r requirements.txt
 
