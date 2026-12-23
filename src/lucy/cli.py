@@ -161,9 +161,10 @@ def cmd_agent(args: argparse.Namespace) -> None:
 
 
 @contextmanager
-def open_lucy(settings=None, connect: bool = True):
+def open_lucy(settings=None, connect: bool = True, research_tools=None):
     """Open everything the graph needs and build it. `connect=False` skips the app
-    connections, for commands that only read saved data."""
+    connections, for commands that only read saved data. The evals replace the
+    `research_tools`, so that the weather is the same in every eval run."""
     from lucy.graph.build import build_graph
     from lucy.knowledge.index import open_knowledge
     from lucy.knowledge.tool import make_knowledge_tool
@@ -171,9 +172,11 @@ def open_lucy(settings=None, connect: bool = True):
     from lucy.memory.storage import open_memory
     from lucy.tasks.store import open_tasks
     from lucy.tools import ALL_TOOLS
+    from lucy.tracing import open_traces
 
     settings = settings or get_settings()
     with (
+        open_traces(settings) as traces,
         open_memory(settings) as memory,
         open_knowledge(settings) as kb,
         open_tasks(settings) as tasks,
@@ -187,13 +190,17 @@ def open_lucy(settings=None, connect: bool = True):
             structured_model=get_chat_model(settings.model_copy(update={"temperature": 0})),
             memory=memory,
             tasks=tasks,
-            tools=ALL_TOOLS,
+            tools=ALL_TOOLS if research_tools is None else research_tools,
             kb=kb,
             kb_tool=make_knowledge_tool(kb),
             apps=apps,
             settings=settings,
         )
-        yield SimpleNamespace(graph=graph, memory=memory, kb=kb, tasks=tasks, apps=apps)
+        if settings.trace:  # every run of this graph reports its steps to the tracer
+            graph = graph.with_config(callbacks=[traces.tracer])
+        yield SimpleNamespace(
+            graph=graph, memory=memory, kb=kb, tasks=tasks, apps=apps, traces=traces
+        )
 
 
 def _ask_approval(approval: dict) -> dict | None:
@@ -369,6 +376,7 @@ def cmd_threads(args: argparse.Namespace) -> None:
             _drive(lucy.graph, turn, args.name, settings.user_id, verbose=True)
         elif args.action == "delete":
             lucy.memory.checkpointer.delete_thread(args.name)
+            lucy.traces.delete_thread(args.name)  # they hold the same text
             print(f"Deleted thread '{args.name}'.")
 
 
@@ -414,6 +422,40 @@ def cmd_apps(args: argparse.Namespace) -> None:
                     print(f"  {label}: {', '.join(names)}")
     path = get_settings().mcp_config
     print(f"\nConfig: {path if path.exists() else f'{path} not found, built-in apps only'}")
+
+
+def cmd_traces(args: argparse.Namespace) -> None:
+    from datetime import datetime
+
+    from lucy.tracing import format_tree, open_traces, question, tree
+
+    with open_traces() as traces:
+        if args.action == "list":
+            for run in traces.runs(args.limit):
+                when = datetime.fromtimestamp(run.started)
+                seconds = "   ?  " if run.seconds is None else f"{run.seconds:5.1f}s"
+                text = " ".join(question(run).split())[:70] or "(answer to an approval)"
+                print(f"{run.id[-12:]}  {when:%m-%d %H:%M}  {seconds}  {run.status:7}  {text}")
+        elif args.action == "show":
+            # Without an id: the newest run.
+            trace_id = args.id or next((r.id for r in traces.runs(1)), "")
+            root = tree(traces.spans(trace_id))
+            if root is None:
+                raise SystemExit("No trace with that id. See `lucy traces list`.")
+            print(format_tree(root, full=args.full))
+        elif args.action == "stats":
+            print(
+                f"{'step':34} {'count':>5} {'p50':>7} {'p95':>7} {'total':>8} {'errors':>6}"
+                f" {'tokens in':>10} {'out':>7}"
+            )
+            for r in traces.stats():
+                print(
+                    f"{r['kind'] + ' ' + r['name']:34} {r['count']:>5} {r['p50']:>6.2f}s"
+                    f" {r['p95']:>6.2f}s {r['total']:>7.1f}s {r['errors']:>6}"
+                    f" {r['tokens_in'] or '-':>10} {r['tokens_out'] or '-':>7}"
+                )
+        elif args.action == "clear":
+            print(f"Deleted {traces.clear()} traces.")
 
 
 def cmd_mcp_server(args: argparse.Namespace) -> None:
@@ -532,6 +574,13 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("tasks", help="show your task list")
     p.add_argument("--all", action="store_true", help="include completed tasks")
     p.set_defaults(func=cmd_tasks)
+
+    p = sub.add_parser("traces", help="what happened inside each run (saved locally)")
+    p.add_argument("action", choices=["list", "show", "stats", "clear"])
+    p.add_argument("id", nargs="?", help="trace id for show (default: the newest run)")
+    p.add_argument("--full", action="store_true", help="show whole prompts and outputs")
+    p.add_argument("--limit", type=int, default=20)
+    p.set_defaults(func=cmd_traces)
 
     p = sub.add_parser("graph", help="print Lucy's graph (Mermaid)")
     p.add_argument("--xray", type=int, default=0, help="1 = also draw inside the specialists")

@@ -71,15 +71,18 @@ class McpConfig(BaseModel):
 
 def builtin_servers(settings: Settings) -> dict[str, ServerConfig]:
     """Lucy's own calendar, reached over MCP like any other app."""
+    env = {
+        "LUCY_DATA_DIR": str(settings.data_dir.resolve()),
+        "LUCY_USER_ID": settings.user_id,
+    }
+    if fake := os.environ.get("LUCY_FAKE_NOW"):  # evals: the server needs the same clock
+        env["LUCY_FAKE_NOW"] = fake
     return {
         "calendar": ServerConfig(
             description="the user's calendar: events, meetings, appointments, free time",
             command=sys.executable,
             args=["-m", "lucy.mcp.server"],
-            env={
-                "LUCY_DATA_DIR": str(settings.data_dir.resolve()),
-                "LUCY_USER_ID": settings.user_id,
-            },
+            env=env,
             read=["list_events", "find_free_slots"],
             write=["book_event", "cancel_event"],
         )

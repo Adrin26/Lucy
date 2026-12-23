@@ -61,6 +61,12 @@ class Settings(BaseSettings):
     mcp_start_timeout: float = Field(default=60.0, gt=0)
     mcp_call_timeout: float = Field(default=60.0, gt=0)
 
+    # ---- Phase 8: traces ----
+    # Save every run (steps, prompts, tools, times) in data/traces.sqlite, on this computer.
+    trace: bool = True
+    # Delete traces after this many days: they contain your messages as plain text.
+    trace_days: int = Field(default=30, gt=0)
+
     @property
     def qdrant_path(self) -> Path:
         return self.data_dir / "qdrant"

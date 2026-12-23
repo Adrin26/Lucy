@@ -39,7 +39,7 @@ works at every step.
 - [x] Phase 5: LangGraph workflows (notes: docs/learn/phase-5-langgraph.md)
 - [x] Phase 6: APIs and MCP integrations (notes: docs/learn/phase-6-apis-and-mcp.md; real Google account still to connect)
 - [x] Phase 7: Multi-agent (held-out routing 88% at first score, 90% at second: see docs/learn/phase-7-multi-agent.md)
-- [ ] Phase 8: Evaluation and observability
+- [x] Phase 8: Evaluation and observability (held-out 85%; local traces instead of Langfuse, own requests still to add: see docs/learn/phase-8-evaluation-and-observability.md)
 - [ ] Phase 9: Production backend
 - [ ] Phase 10: Interfaces and proactivity
 - [ ] Phase 11: Security and hardening

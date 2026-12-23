@@ -18,7 +18,8 @@ from test_graph import FakeStructured, go
 
 from lucy.calendar.store import CalendarError, open_calendar
 from lucy.config import Settings
-from lucy.graph.apps import build_apps_worker, date_problem, describe_call
+from lucy.dates import time_problem
+from lucy.graph.apps import UNKNOWN_ID, IdGuard, build_apps_worker, date_problem, describe_call
 from lucy.graph.build import build_graph
 from lucy.graph.router import router_input
 from lucy.graph.run import pending_approval, resume, send
@@ -34,6 +35,7 @@ from lucy.mcp.client import (
     to_text,
 )
 from lucy.memory.storage import open_memory
+from lucy.memory.tools import LucyContext
 from lucy.tasks.store import open_tasks
 
 TODAY = date(2026, 12, 18)  # a Friday
@@ -195,6 +197,23 @@ def test_long_results_are_cut():
 )
 def test_date_problem(said, day, ok):
     assert (date_problem({"date": day, "minutes": 30}, said, TODAY) is None) is ok
+
+
+@pytest.mark.parametrize(
+    ("said", "start", "ok"),
+    [
+        (["book a haircut Wednesday at 5pm"], "17:00", True),
+        (["book a haircut Wednesday at 5pm"], "15:00", False),  # the mistake qwen made
+        (["call at 9.30 am"], "09:30", True),
+        (["at 12am"], "00:00", True),
+        (["meet at 14:00"], "15:00", False),
+        (["a slot after 3pm"], "16:00", True),  # a limit, not a start time
+        (["book it"], "15:00", True),
+        (["make it 4pm", "book at 5pm"], "16:00", True),  # newest wins
+    ],
+)
+def test_time_problem(said, start, ok):
+    assert (time_problem({"start_time": start}, said) is None) is ok
 
 
 # ---------- the apps agent: approval ----------
@@ -407,6 +426,78 @@ def test_receipt_shows_the_real_result(stores):
     rig = Rig(*stores, call("cal_book", date="2026-12-24"), AIMessage("All set!"))
     rig.ask("book Thursday")
     assert rig.answer("approve").answer == "All set!\n[Booked 2026-12-24]"
+
+
+def test_forged_receipt_is_removed_and_the_write_is_really_proposed(stores):
+    """Phase 8 evals: asked to cancel, qwen copied a receipt from the history and called
+    no tool. The copy goes away, and the model must call the tool."""
+    rig = Rig(
+        *stores,
+        call("cal_book", date="2026-12-24"),
+        AIMessage("Done!"),
+        AIMessage("It has been moved.\n[Booked 2026-12-25]"),  # false
+        call("cal_book", "2", date="2026-12-25"),  # after the push
+        AIMessage("Moved.\n[Booked 2026-12-31]"),  # a false receipt beside a real one
+        routes=2,
+    )
+    rig.ask("book Thursday")
+    rig.answer("approve")
+    turn = rig.ask("move it to Friday")
+    assert turn.approval["actions"] == ["cal_book (date: Fri 2026-12-25)"]
+    assert "[Booked" not in str(rig.model.seen[2])  # the model never sees receipts
+    assert rig.answer("approve").answer == "Moved.\n[Booked 2026-12-25]"
+
+
+def test_forged_receipt_alone(stores):
+    rig = Rig(*stores, AIMessage("Sure.\n[Booked 2026-12-25]"))
+    answer = rig.ask("Is Friday free?").answer
+    assert answer == "Sure.\n[Nothing was changed in your apps for this message.]"
+
+
+def id_guard(*messages, **args):
+    state = {"messages": [*messages, call("cancel", **args)]}
+    out = IdGuard({"cancel"}).after_model(state, None)
+    return out and out["messages"][0].content
+
+
+def test_invented_id_is_sent_back():
+    ask, listed = HumanMessage("cancel the call"), ToolMessage("#4 Call", tool_call_id="0")
+    assert "No tool has shown the id 12345" in id_guard(ask, event_id=12345)
+    assert id_guard(ask, listed, event_id=4) is None
+    assert id_guard(HumanMessage("cancel event 7"), event_id=7) is None
+    assert id_guard(ask, listed, title="x") is None
+    old_turn = [HumanMessage("list"), ToolMessage("#9 Gym", tool_call_id="0"), ask]
+    assert "id 9" in id_guard(*old_turn, event_id=9)  # may be out of date: look again
+    again = [ToolMessage(f"{UNKNOWN_ID}...", tool_call_id=str(n)) for n in range(2)]
+    assert id_guard(ask, *again, event_id=12345) is None  # no endless loop
+
+
+def test_promise_to_look_up_an_id_becomes_the_lookup(stores):
+    def cancel(event_id: int) -> str:
+        """Cancel."""
+        return f"Cancelled #{event_id}"
+
+    def events() -> str:
+        """List."""
+        return "#4 Call"
+
+    settings, memory, _ = stores
+    model = Scripted(
+        replies=[
+            call("cancel", event_id=12345),
+            AIMessage("I will find the right event. Please wait."),
+            call("events", "2"),
+            AIMessage("It is #4."),
+        ],
+        seen=[],
+    )
+    app = App("cal", "calendar", read=[tool(events)], write=[tool(cancel)])
+    worker = build_apps_worker(model, [app], settings, memory.store, lambda: TODAY)
+    out = worker.invoke(
+        {"messages": [HumanMessage("cancel the call")]}, context=LucyContext(user_id="tester")
+    )
+    assert out["messages"][-1].content == "It is #4."
+    assert [m.name for m in out["messages"] if isinstance(m, ToolMessage)] == ["cancel", "events"]
 
 
 def test_no_nudge_for_a_conditional_request(stores):

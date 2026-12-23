@@ -1,0 +1,20 @@
+{"id": "t-thanks", "turns": ["Great, thank you!"], "agents": [["chat"]]}
+{"id": "t-remember", "turns": ["Just so you know, I'm vegetarian now"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "vegetarian"}]}
+{"id": "t-tasks-show", "turns": ["Show me my open tasks"], "agents": [["chat"]], "answer": ["road tax", "milk", "claim form"]}
+{"id": "t-math", "turns": ["What's 48 times 365?"], "agents": [["research"]], "tools": ["calculator"], "answer": ["17,?520"]}
+{"id": "t-weather", "turns": ["What's the weather like tomorrow in Kuala Lumpur?"], "agents": [["research"]], "tools": ["get_weather_forecast"], "reference": "Partly cloudy on Tuesday 5 January, 25-33 degrees, 20% chance of rain."}
+{"id": "t-plate", "turns": ["What's my car's plate number?"], "agents": [["notes"]], "answer": ["WXY ?1234"], "source": "car.md", "reference": "WXY 1234."}
+{"id": "t-train", "turns": ["How do I get to Penang, based on my notes?"], "agents": [["notes"]], "answer": ["ETS|train", "ferry"], "source": "penang-trip.md", "reference": "The ETS train from KL Sentral to Butterworth, then the ferry to George Town."}
+{"id": "t-rice", "turns": ["How much coconut milk goes in my nasi lemak rice?"], "agents": [["notes"]], "answer": ["\\b1 cup|one cup"], "source": "nasi-lemak.md", "reference": "1 cup of coconut milk (with 1.5 cups of water)."}
+{"id": "t-race", "turns": ["What running goal did I set for 2027?"], "agents": [["notes"]], "answer": ["10 ?km"], "source": "2027-goals.md", "reference": "Run a 10 km race before the end of 2027, and train three times a week."}
+{"id": "t-task-add", "turns": ["Put 'renew passport' on my list, due 20 January"], "agents": [["tasks"]], "changes": [{"op": "add", "what": "task", "text": "passport", "due": "2027-01-20"}]}
+{"id": "t-task-done", "turns": ["Mark the claim form as done"], "agents": [["tasks"]], "changes": [{"op": "change", "what": "task", "text": "claim form", "status": "done"}]}
+{"id": "t-task-reject", "turns": ["Remove the claim form task"], "approve": false, "agents": [["tasks"]]}
+{"id": "t-tomorrow", "turns": ["Anything on my calendar tomorrow?"], "agents": [["apps"]], "tools": ["calendar_list_events"], "answer": ["Team meeting"]}
+{"id": "t-book", "turns": ["Schedule a yoga class next Monday at 6pm for one hour"], "agents": [["apps"]], "changes": [{"op": "add", "what": "event", "text": "yoga", "start": "2027-01-11T18:00"}]}
+{"id": "t-cancel", "turns": ["Please cancel lunch with Ali"], "agents": [["apps"]], "changes": [{"op": "remove", "what": "event", "text": "lunch"}]}
+{"id": "t-book-reject", "turns": ["Book a massage on Saturday at 11am"], "approve": false, "agents": [["apps"]]}
+{"id": "t-dry", "turns": ["See if Sunday will be dry in KL, and if so book a picnic at 10am"], "agents": [["research", "apps"]], "tools": ["get_weather_forecast"], "changes": [{"op": "add", "what": "event", "text": "picnic", "start": "2027-01-10T10:00"}]}
+{"id": "t-goal-task", "turns": ["By when do my notes say I must pass the AWS exam? Then add a task to register for it"], "agents": [["notes", "tasks"]], "answer": ["April"], "source": "2027-goals.md", "changes": [{"op": "add", "what": "task", "text": "AWS|register"}]}
+{"id": "t-book-task", "turns": ["Book dinner with Aisyah on Tuesday at 7pm and add a task to buy her flowers"], "agents": [["apps", "tasks"]], "changes": [{"op": "add", "what": "event", "text": "dinner|Aisyah", "start": "2027-01-05T19:00"}, {"op": "add", "what": "task", "text": "flowers"}]}
+{"id": "t-follow", "turns": ["Where am I staying in Penang?", "What time is check-in?"], "agents": [["notes"]], "answer": ["3 ?pm|15:00"], "source": "penang-trip.md", "reference": "Check-in is at 3pm."}

@@ -1,0 +1,33 @@
+# Checks for every push and pull request. GitHub has no local model, so the model evals run
+# on your computer; the last step checks that you ran them for this version of the code.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Unit tests
+        run: uv run pytest
+      - name: Eval scores belong to this code
+        run: uv run python -m lucy.evals check
+      - name: Show the scores
+        if: always()
+        run: cat evals/REPORT.md >> "$GITHUB_STEP_SUMMARY"

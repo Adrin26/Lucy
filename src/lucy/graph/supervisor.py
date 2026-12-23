@@ -12,6 +12,7 @@ from typing import Literal
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from pydantic import BaseModel, Field
 
+from lucy.graph.apps import EARLIER_RESULTS
 from lucy.graph.router import router_input
 from lucy.graph.specialists import NAMES, SPECIALISTS
 from lucy.prompts import load_prompt
@@ -136,7 +137,7 @@ def step_input(
     if total == 1:
         return conversation
     earlier = "\n".join(f"- {d['agent']}: {d['answer']}" for d in done)
-    text = step.task + (f"\n\nResults of the earlier steps:\n{earlier}" if earlier else "")
+    text = step.task + (f"{EARLIER_RESULTS}{earlier}" if earlier else "")
     return [HumanMessage(text)]
 
 

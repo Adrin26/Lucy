@@ -3,6 +3,8 @@
 Two HTTP calls: city name -> coordinates (geocoding), then coordinates -> forecast.
 """
 
+from datetime import date
+
 import httpx
 from langchain_core.tools import tool
 
@@ -49,6 +51,11 @@ def _client() -> httpx.Client:
     return httpx.Client(timeout=TIMEOUT)
 
 
+def rain_word(chance: float) -> str:
+    """The conclusion in words: the model read "5% chance" as "yes, it will rain"."""
+    return "likely dry" if chance < 30 else "rain likely" if chance >= 60 else "rain possible"
+
+
 def fetch_forecast(city: str, days: int) -> str:
     city = _ALIASES.get(city.strip().lower(), city)
     with _client() as http:
@@ -75,18 +82,22 @@ def fetch_forecast(city: str, days: int) -> str:
         d = fc.json()["daily"]
 
     lines = [f"Forecast for {place['name']}, {place.get('country', '')}:"]
-    for i, date in enumerate(d["time"]):
+    for i, day in enumerate(d["time"]):
+        # With the weekday: without it, the model read "Saturday" from the wrong line.
         lines.append(
-            f"- {date}: {_CODES.get(d['weather_code'][i], 'unknown')}, "
+            f"- {date.fromisoformat(day):%a} {day}: {_CODES.get(d['weather_code'][i], 'unknown')}, "
             f"{d['temperature_2m_min'][i]:.0f}-{d['temperature_2m_max'][i]:.0f}°C, "
-            f"rain chance {d['precipitation_probability_max'][i]}%, "
+            f"rain chance {d['precipitation_probability_max'][i]}% "
+            f"({rain_word(d['precipitation_probability_max'][i] or 0)}), "
             f"rain {d['precipitation_sum'][i]} mm"
         )
+    if days < 7:  # the model took the last line for "Sunday" when Sunday was not in the list
+        lines.append(f"(Only {days} days. For a later day, call again with days=7.)")
     return "\n".join(lines)
 
 
 @tool
-def get_weather_forecast(city: str, days: int = 3) -> str:
+def get_weather_forecast(city: str, days: int = 7) -> str:
     """Get the daily weather forecast for a city: conditions, temperature range,
     chance of rain and rain amount. days: 1-7 (day 1 is today).
     """

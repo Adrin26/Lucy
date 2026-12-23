@@ -2,7 +2,7 @@
 
 An agentic AI personal assistant, built step by step. See [ROADMAP.md](ROADMAP.md).
 
-**Current phase:** 7 (supervisor and specialists) · notes in [docs/learn](docs/learn/)
+**Current phase:** 8 (evaluation and observability) · notes in [docs/learn](docs/learn/)
 
 ## Setup
 
@@ -49,7 +49,14 @@ Several jobs in one message (a supervisor plans the steps; see docs/learn/phase-
 uv run lucy assistant -v "Check the weather in KL on Sunday and if it's dry book a jog at 7am"
 uv run lucy assistant --only research "What is 15% of RM800?"   # one specialist alone
 uv run lucy graph --xray 1             # the graph, with the inside of each specialist
-uv run python -m lucy.evals routing    # routing score on evals/ (--test: held-out set)
+```
+
+What happened inside a run (traces, saved only on this computer for 30 days):
+
+```powershell
+uv run lucy traces list
+uv run lucy traces show                # the newest run as a tree; or: show ID, --full
+uv run lucy traces stats               # time and tokens per step (also: clear)
 ```
 
 Calendar and connected apps (MCP):
@@ -113,6 +120,16 @@ uv run ruff check .
 uv run ruff format .
 ```
 
+Changed a prompt, a model setting or agent code? Score it, and commit the new
+`evals/baseline.json` and `evals/REPORT.md` with your change (CI checks this):
+
+```powershell
+uv run python -m lucy.evals golden          # 40 whole requests against the baseline, 2-3 minutes
+uv run python -m lucy.evals golden --save   # make it the new baseline
+```
+
+More in [evals/README.md](evals/README.md).
+
 ## Layout
 
 ```
@@ -133,7 +150,9 @@ src/lucy/
 ├── graph/apps.py     # Phase 6: agent for connected apps, approval and guards
 ├── graph/supervisor.py # Phase 7: plan of steps, context isolation, condition check
 ├── graph/specialists.py # Phase 7: chat, research, notes, tasks, apps
-├── evals.py          # Phase 7: routing scores (sets in evals/)
+├── evals.py          # Phase 7-8: eval commands (sets in evals/)
+├── golden.py         # Phase 8: whole requests in a fixed world, scores, judge, CI gate
+├── tracing.py        # Phase 8: local traces of every run
 ├── mcp/              # Phase 6: MCP client (policy) and Lucy's own MCP server
 ├── calendar/         # Phase 6: local calendar (SQLite)
 ├── llm/client.py     # Phase 0: raw Ollama call (kept for comparison)

@@ -61,7 +61,7 @@ the model only where you need language.**
 ## 4. Human-in-the-loop: how a pause works
 
 ```python
-answer = interrupt({"type": "approval", "actions": [...]})   # in the approve node
+answer = interrupt({"type": "approval", "actions": [...]})  # in the approve node
 ```
 
 - The first time, `interrupt` raises a special signal. LangGraph saves the state in the

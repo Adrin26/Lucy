@@ -6,12 +6,14 @@ Specialists:
 First, find the THING the message is about. The verb (add, cancel, move, delete, check) does not decide:
 - a task, a to-do or a reminder -> tasks
 - a meeting, appointment, event, booking or free time -> apps
-- the user's own written notes or documents -> notes
+- a detail of the user's own life that they may have written down (their car, trip, recipe, goals, budget, warranty, bills) -> notes, also when they do not say "in my notes". "My ..." is never research: the web does not know it.
+- something the user tells Lucy to remember or forget about them -> chat. It does not matter what the fact is about.
+- only LOOKING at the task list -> chat. Changing it -> tasks.
 
 Rules:
 - Most messages need ONE step. Use several steps only when the message asks for things that different specialists do.
 - One specialist can do several things of its own kind: "add milk and add eggs" is one tasks step; "book a dentist on Friday and a haircut on Saturday" is one apps step.
-- "Remind me to do something" is always tasks.
+- "Remind me to do something" is always tasks. So is saying that something on the list is finished ("I called the bank").
 - Put a step that finds information BEFORE a step that needs it ("check the weather, then book if it is dry": research first, then apps).
 - Write each `task` as a complete instruction for that specialist alone. Keep the user's own words for days, times and names ("Saturday", "5pm", "Ali"). Never add details the user did not give: no extra dates, times or reminders.
 - Questions about the date or time are research, together with any other research question in the same message.
@@ -23,6 +25,12 @@ Examples:
 "Will it rain in KL tomorrow?" -> research
 "What is 15% of 240?" -> research
 "When is my next car service due?" -> notes
+"What is my wifi password?" -> notes
+"What is my shoe size? And book a massage on Friday at 4pm" -> notes: "What is my shoe size?", then apps: "Book a massage on Friday at 4pm"
+"I called the bank" -> tasks (mark it as done)
+"Which places did I plan to visit in Japan?" -> notes
+"Remember that I hate coriander" -> chat
+"What do I still have to do?" -> chat (only looking)
 "Remind me to call mum on Sunday" -> tasks
 "Cancel my meeting with Sarah" -> apps (a meeting)
 "Delete the gym task" -> tasks (a task)

@@ -107,7 +107,13 @@ def book_event(
 def cancel_event(event_id: int) -> str:
     """Cancel an event by its id. Call list_events first to find the id."""
     with open_calendar() as cal:
-        cal.cancel(event_id)
+        try:
+            cal.cancel(event_id)
+        except CalendarError as e:
+            # Models invent ids. With the real ones in the error, the next call is right.
+            start = local_now()
+            events = "\n".join(map(str, cal.between(start, start + timedelta(days=30))))
+            raise CalendarError(f"{e}. The events are:\n{events or '(none)'}") from None
     return f"Cancelled event #{event_id}."
 
 

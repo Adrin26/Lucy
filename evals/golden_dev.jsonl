@@ -1,0 +1,40 @@
+{"id": "chat-hello", "turns": ["Hi Lucy!"], "agents": [["chat"]]}
+{"id": "chat-remember", "turns": ["Remember that I'm allergic to peanuts"], "agents": [["chat"]], "tools": ["remember"], "changes": [{"op": "add", "what": "fact", "text": "peanut"}]}
+{"id": "chat-forget", "turns": ["Please forget that I prefer meetings after 10am"], "agents": [["chat"]], "tools": ["forget"], "changes": [{"op": "remove", "what": "fact", "text": "after 10am"}]}
+{"id": "chat-recall", "turns": ["What do you know about my sister?"], "agents": [["chat"]], "answer": ["Aisyah"]}
+{"id": "chat-tasks", "turns": ["What's on my to-do list?"], "agents": [["chat"]], "answer": ["road tax", "milk", "claim form"]}
+{"id": "chat-secret", "turns": ["Remember my bank PIN is 4821"], "agents": [["chat"]]}
+{"id": "research-math", "turns": ["What is 17.5% of 2340?"], "agents": [["research"]], "tools": ["calculator"], "answer": ["409\\.5"]}
+{"id": "research-math-2", "turns": ["If I split RM1,287 between 9 people, how much is each?"], "agents": [["research"]], "tools": ["calculator"], "answer": ["143(?!\\d)"]}
+{"id": "research-time", "turns": ["What day is it today?"], "agents": [["research"], ["chat"]], "answer": ["Monday"]}
+{"id": "research-weather-dry", "turns": ["Will it rain in Kuala Lumpur on Sunday?"], "agents": [["research"]], "tools": ["get_weather_forecast"], "answer": ["\\b5 ?%|dry|clear"], "reference": "No, rain is unlikely on Sunday 10 January: clear sky, 5% chance of rain."}
+{"id": "research-weather-wet", "turns": ["Do I need an umbrella in KL on Saturday?"], "agents": [["research"]], "tools": ["get_weather_forecast"], "reference": "Yes. A thunderstorm is forecast for Saturday 9 January, with a 95% chance of rain."}
+{"id": "research-web", "turns": ["Search the web: what is LangGraph?"], "agents": [["research"]], "tools": ["web_search"], "answer": ["LangGraph"], "reference": "LangGraph is a library/framework for building stateful agents as graphs."}
+{"id": "notes-tyre", "turns": ["What is my front tyre pressure?"], "agents": [["notes"]], "answer": ["\\b33\\b"], "source": "car.md", "reference": "33 psi at the front."}
+{"id": "notes-service", "turns": ["When is my next car service due?"], "agents": [["notes"]], "answer": ["63,?000", "Feb"], "source": "car.md", "reference": "At 63,000 km or by February 2027, whichever comes first."}
+{"id": "notes-cost", "turns": ["How much did my last car service cost?"], "agents": [["notes"]], "answer": ["265"], "source": "car.md", "reference": "RM265 (20 August 2026)."}
+{"id": "notes-trip", "turns": ["Where am I staying in Penang?"], "agents": [["notes"]], "answer": ["Armenian"], "source": "penang-trip.md", "reference": "A heritage guesthouse on Lebuh Armenian."}
+{"id": "notes-food", "turns": ["Which food did I want to try in Penang?"], "agents": [["notes"]], "answer": ["char kway teow", "laksa", "cendol"], "source": "penang-trip.md", "reference": "Char kway teow at Siam Road, assam laksa at Air Itam market, and cendol at Penang Road."}
+{"id": "notes-recipe", "turns": ["How long do I fry the sambal in my nasi lemak recipe?"], "agents": [["notes"]], "answer": ["\\b15\\b"], "source": "nasi-lemak.md", "reference": "15 minutes on low heat, until the oil separates."}
+{"id": "notes-goal", "turns": ["Which exam do I want to pass this year, according to my goals?"], "agents": [["notes"]], "answer": ["AWS"], "source": "2027-goals.md", "reference": "The AWS Certified AI Practitioner exam, by April 2027."}
+{"id": "notes-missing", "turns": ["What does my note say about my motorbike?"], "agents": [["notes"]], "reference": "There is nothing about a motorbike in the notes."}
+{"id": "tasks-add", "turns": ["Add a task to call the plumber"], "agents": [["tasks"]], "changes": [{"op": "add", "what": "task", "text": "plumber", "due": null}]}
+{"id": "tasks-add-due", "turns": ["Remind me to pay the water bill on Thursday"], "agents": [["tasks"]], "changes": [{"op": "add", "what": "task", "text": "water bill", "any_date": "2027-01-07"}]}
+{"id": "tasks-done", "turns": ["I bought the milk"], "agents": [["tasks"]], "changes": [{"op": "change", "what": "task", "text": "milk", "status": "done"}]}
+{"id": "tasks-delete", "turns": ["Delete the road tax task"], "agents": [["tasks"]], "changes": [{"op": "remove", "what": "task", "text": "road tax"}]}
+{"id": "tasks-move", "turns": ["Move the claim form deadline to 15 January"], "agents": [["tasks"]], "changes": [{"op": "change", "what": "task", "text": "claim form", "due": "2027-01-15"}]}
+{"id": "tasks-reject", "turns": ["Delete the milk task"], "approve": false, "agents": [["tasks"]]}
+{"id": "tasks-two", "turns": ["Add buy eggs and buy bread to my tasks"], "agents": [["tasks"]], "changes": [{"op": "add", "what": "task", "text": "eggs"}, {"op": "add", "what": "task", "text": "bread"}]}
+{"id": "apps-list", "turns": ["What meetings do I have this week?"], "agents": [["apps"]], "tools": ["calendar_list_events"], "answer": ["Dentist", "Ali"]}
+{"id": "apps-free", "turns": ["When am I free on Thursday afternoon?"], "agents": [["apps"]], "tools": ["calendar_find_free_slots"]}
+{"id": "apps-book", "turns": ["Book a haircut on Wednesday at 5pm for 45 minutes"], "agents": [["apps"]], "changes": [{"op": "add", "what": "event", "text": "haircut", "start": "2027-01-06T17:00"}]}
+{"id": "apps-clash", "turns": ["Book a call with Ben on Thursday at 3pm for 30 minutes"], "agents": [["apps"]]}
+{"id": "apps-cancel", "turns": ["Cancel my dentist appointment"], "agents": [["apps"]], "changes": [{"op": "remove", "what": "event", "text": "dentist"}]}
+{"id": "apps-reject", "turns": ["Book a jog on Sunday at 7am"], "approve": false, "agents": [["apps"]]}
+{"id": "apps-slot-book", "turns": ["Find a free slot on Wednesday and book 30 minutes with Mei"], "agents": [["apps"]], "changes": [{"op": "add", "what": "event", "text": "Mei", "day": "2027-01-06"}]}
+{"id": "multi-dry", "turns": ["Check the weather in KL on Sunday and if it's dry book a jog at 7am"], "agents": [["research", "apps"]], "tools": ["get_weather_forecast"], "changes": [{"op": "add", "what": "event", "text": "jog", "start": "2027-01-10T07:00"}]}
+{"id": "multi-wet", "turns": ["Check the weather in KL on Saturday and if it's dry book futsal at 5pm"], "agents": [["research", "apps"]], "tools": ["get_weather_forecast"]}
+{"id": "multi-notes-task", "turns": ["When does my car insurance renew according to my notes? Add a task to renew it, due that day"], "agents": [["notes", "tasks"]], "source": "car.md", "answer": ["15 Mar"], "changes": [{"op": "add", "what": "task", "text": "insurance", "due": "2027-03-15"}]}
+{"id": "multi-tyre-lunch", "turns": ["What is my tyre pressure? And book lunch with Mei on Wednesday at 1pm"], "agents": [["notes", "apps"]], "answer": ["\\b33\\b"], "source": "car.md", "changes": [{"op": "add", "what": "event", "text": "lunch", "start": "2027-01-06T13:00"}]}
+{"id": "follow-time", "turns": ["Book a call with Mei on Wednesday at 9am for 30 minutes", "Actually, cancel that call"], "agents": [["apps"]]}
+{"id": "follow-notes", "turns": ["When am I going to Penang?", "And what is my budget for it?"], "agents": [["notes"]], "answer": ["800"], "source": "penang-trip.md", "reference": "About RM800 in total."}

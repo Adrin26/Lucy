@@ -16,7 +16,7 @@ from typing import Literal
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 from pydantic import BaseModel, Field
 
-from lucy.dates import calendar_table, parse_date
+from lucy.dates import calendar_table, date_problem, meant_dates, parse_date
 from lucy.prompts import load_prompt
 from lucy.tasks.store import Task, TaskAction, format_tasks
 
@@ -94,6 +94,15 @@ def parse_reminder(text: str, due: date | None, today: date) -> date | None:
     return parse_date(re.sub(r"^\s*on\s+", "", text, flags=re.I), today)
 
 
+def _only_date(request: str, today: date) -> date:
+    """The date the user's day word means. Code corrects it, because asking the model again
+    made it worse: it then changed another task. The user still approves the result."""
+    meant = meant_dates(request, today)
+    if len(meant) != 1:
+        raise ValueError("copy the user's own words for the date")
+    return meant[0]
+
+
 def to_actions(
     plan: TaskPlan, today: date, request: str = ""
 ) -> tuple[list[TaskAction], list[str]]:
@@ -110,9 +119,15 @@ def to_actions(
             due = parse_date(p.due_text, today) if p.due_text else None
             if p.due_text and due is None:
                 raise ValueError(f'could not understand the date "{p.due_text}"')
+            # The model is told to copy the user's words. When it writes a date instead, it
+            # calculated it: "Thursday" became a Tuesday. Check it against the words.
+            if p.due_text and date_problem({"date": p.due_text}, [request], today):
+                due = _only_date(request, today)
             remind = parse_reminder(p.remind_text, due, today) if p.remind_text else None
             if p.remind_text and remind is None:
                 raise ValueError(f'could not understand the reminder "{p.remind_text}"')
+            if p.remind_text and date_problem({"date": p.remind_text}, [request], today):
+                remind = _only_date(request, today)
             actions.append(
                 TaskAction(kind=p.kind, task_id=p.task_id, title=p.title, due=due, remind_on=remind)
             )
