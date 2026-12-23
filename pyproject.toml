@@ -23,8 +23,8 @@ dependencies = [
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
     "pyjwt>=2.15.1",
-    "pypdf>=7.4.0",
-    "python-multipart>=0.0.36",
+    "pypdf>=7.4.2",
+    "python-multipart>=0.0.37",
     "qdrant-client>=1.15.1",
     "rank-bm25>=0.2.2",
     "redis>=8.2.1",
@@ -39,7 +39,7 @@ lucy = "lucy.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.6",
+    "ruff>=0.17.8",
     "pre-commit>=3.8",
 ]
 
