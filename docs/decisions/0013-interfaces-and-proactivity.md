@@ -20,6 +20,13 @@
   model sometimes reads the wrong day of a forecast.
 - **Long polling, not a webhook:** a webhook needs a public address with HTTPS.
 
+## Changed on the same day: the look
+The first page put the conversation in the middle, in green and yellow. It looked bad and hid the
+day. Three directions were drawn from real products (see [design/](../../design/suggestions.md)),
+and the "Day planner" was chosen: tasks in the middle, calendar beside them, Lucy on the right. It
+is still plain HTML, CSS and JavaScript. New routes: `/calendar`, `/tasks/{id}/done` and a list of
+`/notes`. A tick on the page changes a task without an approval, because the user made it.
+
 ## Trade-offs
 - The page asks for news every 30 seconds. Notifications work only while the page is open.
 - A Telegram notice can arrive twice after a crash, but it is never lost.

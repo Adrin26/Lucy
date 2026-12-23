@@ -19,40 +19,78 @@
   </form>
 </main>
 
-<div id="app" class="app" data-view="chat" hidden>
-  <nav class="side" aria-label="Conversations">
+<div id="app" class="app" data-view="today" hidden>
+  <nav class="side" aria-label="Lucy">
     <h1>Lucy</h1>
-    <button id="new" class="main">New conversation</button>
+    <button data-view="today">Today</button>
+    <button data-view="calendar">Calendar</button>
+    <button data-view="tasks">Tasks</button>
+    <button data-view="notes">Notes</button>
+    <h2>Conversations</h2>
     <ul id="threads"></ul>
-    <div class="side-end">
-      <button id="open-settings">Settings</button>
-      <button id="logout">Log out</button>
-    </div>
+    <button id="open-settings">Settings</button>
+    <button id="logout">Log out</button>
   </nav>
 
-  <main class="talk">
+  <main class="page">
+    <section id="today" aria-labelledby="day-name">
+      <header>
+        <h2 id="day-name">Today</h2>
+        <button id="brief">Brief me</button>
+      </header>
+      <div id="lead" class="lead" aria-live="polite"></div>
+      <div id="strip" class="strip"></div>
+      <div id="open-tasks"></div>
+    </section>
+
+    <section id="calendar" aria-labelledby="week-name">
+      <header>
+        <h2 id="week-name">Calendar</h2>
+        <div class="row">
+          <button id="earlier">Earlier</button><button id="this-week">Today</button><button id="later">Later</button>
+        </div>
+      </header>
+      <div id="week" class="week"></div>
+    </section>
+
+    <section id="tasks" aria-labelledby="tasks-name">
+      <header><h2 id="tasks-name">Tasks</h2></header>
+      <div id="all-tasks"></div>
+    </section>
+
+    <section id="notes" aria-labelledby="notes-name">
+      <header><h2 id="notes-name">Notes</h2></header>
+      <p>Lucy reads these files when you ask about them.</p>
+      <ul id="note-list" class="list"></ul>
+      <label class="add">Add a note (.md, .txt or .pdf, up to 5 MB)
+        <input type="file" id="note" accept=".md,.markdown,.txt,.pdf"></label>
+      <p id="note-status" role="status"></p>
+    </section>
+  </main>
+
+  <aside class="day" aria-label="Calendar for today"><div id="ruler" class="ruler"></div></aside>
+
+  <section class="chat" aria-label="Lucy">
+    <header><h2 id="chat-name">Lucy</h2><button id="new">New</button></header>
     <div id="messages" class="messages" tabindex="0" aria-label="Conversation"></div>
+    <button id="waiting" class="main" hidden>Lucy needs your decision</button>
     <p id="status" class="status" role="status"></p>
     <form id="ask" class="ask">
       <label for="text" class="unseen">Message to Lucy</label>
       <textarea id="text" rows="1" maxlength="4000" placeholder="Ask Lucy to do something"></textarea>
       <button class="main" id="send">Send</button>
     </form>
-  </main>
-
-  <aside class="day" aria-label="Today">
-    <header><h2 id="day-name">Today</h2><button id="brief">Brief me</button></header>
-    <section id="notices" class="notices" aria-label="From Lucy" aria-live="polite"></section>
-    <div id="ruler" class="ruler" aria-label="Calendar for today"></div>
-    <section class="tasks"><h3>Tasks</h3><ul id="tasks"></ul></section>
-  </aside>
+  </section>
 
   <div class="tabs" role="group" aria-label="Views">
-    <button data-show="threads">Conversations</button>
-    <button data-show="chat">Chat</button>
-    <button data-show="day">Today</button>
+    <button data-view="today">Today</button>
+    <button data-view="chat">Chat</button>
+    <button data-view="calendar">Calendar</button>
+    <button data-view="more">More</button>
   </div>
 </div>
+
+<div id="undo" class="undo" role="status" hidden><span></span><button>Undo</button></div>
 
 <dialog id="settings" aria-labelledby="settings-title">
   <form id="settings-form">
@@ -67,10 +105,6 @@
       </select>
     </label>
     <div class="row"><button type="button" id="allow">Show notifications on this computer</button></div>
-    <h3>Notes</h3>
-    <label>Add a note for Lucy to read (.md, .txt or .pdf, up to 5 MB)
-      <input type="file" id="note" accept=".md,.markdown,.txt,.pdf"></label>
-    <p id="note-status" role="status"></p>
     <div id="telegram" hidden>
       <h3>Telegram</h3>
       <p id="telegram-text"></p>

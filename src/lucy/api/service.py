@@ -10,11 +10,13 @@ import json
 import logging
 import threading
 import time
+import uuid
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
+from datetime import time as clock_time
 from types import SimpleNamespace
 
 import httpx
@@ -31,6 +33,7 @@ from lucy.graph.run import carry_on, pending_approval, resume, send, unfinished
 from lucy.jobs import Jobs, work
 from lucy.knowledge.index import open_knowledge
 from lucy.llm.models import get_chat_model
+from lucy.tasks.store import TaskAction
 from lucy.telegram import Links, start_bot
 
 log = logging.getLogger("lucy.service")
@@ -161,6 +164,16 @@ class Lucys:
 
 def notes_folder(settings: Settings, user: str):
     return settings_for(settings, user).data_dir / "notes"
+
+
+def _event(e) -> dict:
+    return {
+        "id": e.id,
+        "title": e.title,
+        "start": e.start.isoformat(timespec="minutes"),
+        "end": e.end.isoformat(timespec="minutes"),
+        "attendees": e.attendees,
+    }
 
 
 def _ingest(kb, folder) -> str:
@@ -489,18 +502,22 @@ class Service:
             events, open_ones = day_events(calendar, now.date()), tasks.list_tasks()
         return {
             "now": now.isoformat(timespec="minutes"),
-            "events": [
-                {
-                    "id": e.id,
-                    "title": e.title,
-                    "start": e.start.isoformat(timespec="minutes"),
-                    "end": e.end.isoformat(timespec="minutes"),
-                    "attendees": e.attendees,
-                }
-                for e in events
-            ],
+            "events": [_event(e) for e in events],
             "tasks": [{"id": t.id, "title": t.title, "due": t.due} for t in open_ones],
         }
+
+    def calendar(self, user: str, start: date, days: int) -> dict:
+        begin = datetime.combine(start, clock_time())
+        with user_data(settings_for(self.settings, user), self.db) as (calendar, _):
+            events = calendar.between(begin, begin + timedelta(days=days))
+        now = local_now().isoformat(timespec="minutes")
+        return {"now": now, "events": [_event(e) for e in events]}
+
+    def finish_task(self, user: str, task: int) -> bool:
+        """The user ticked it on the page. That IS the approval, so nobody asks again."""
+        with user_data(settings_for(self.settings, user), self.db) as (_, tasks):
+            action = TaskAction(kind="complete", task_id=task)
+            return tasks.apply(action, f"page {uuid.uuid4().hex}")["ok"]
 
     def read_thread(self, user: str, thread: str) -> dict:
         thread_id = f"{user}:{thread}"

@@ -381,6 +381,8 @@ def test_notes_are_indexed_in_the_background(server):
     assert r.status_code == 202
     assert wait_for(server, r.json()["job"]) == "1 added, 0 updated, 0 removed"
     assert server.call("GET", f"/jobs/{r.json()['job']}", user="ben").status_code == 404
+    assert server.call("GET", "/notes").json() == ["trip.md"]
+    assert server.call("GET", "/notes", user="ben").json() == []
     assert server.call("DELETE", "/notes/trip.md", user="ben").status_code == 404
     gone = server.call("DELETE", "/notes/trip.md").json()["job"]
     assert wait_for(server, gone) == "0 added, 0 updated, 0 removed"
@@ -396,6 +398,19 @@ def test_big_file(server, monkeypatch):
     monkeypatch.setattr("lucy.api.app.MAX_FILE", 10)
     r = server.call("PUT", "/notes/a.md", files={"content": b"x" * 11})
     assert r.status_code == 413
+
+
+def test_tick_a_task(server):
+    server.script(go("tasks"), plans=[plan(CREATE)])
+    server.decide(server.say("add renew road tax").json()["approval"], "approve")
+    [task] = server.call("GET", "/tasks").json()
+    done = f"/tasks/{task['id']}/done"
+    server.call("POST", done, user="ben")  # with SQLite, ben has his own numbers
+    assert len(server.call("GET", "/tasks").json()) == 1
+    assert server.call("POST", done).status_code == 204
+    assert server.call("GET", "/tasks").json() == []
+    assert server.call("GET", "/tasks?done=true").json()[0]["status"] == "done"
+    assert server.call("POST", "/tasks/999/done").status_code == 404
 
 
 # ---------- logs and health ----------

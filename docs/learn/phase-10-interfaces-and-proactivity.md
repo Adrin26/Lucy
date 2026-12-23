@@ -7,10 +7,15 @@ briefing every morning, and a reminder before each event.
 
 Start the service as in Phase 9, then open <http://localhost:8400>.
 
-- **Middle:** the conversation. A yellow slip means that Lucy needs your decision. Nothing else
-  on the page is yellow.
-- **Right:** today, drawn to scale. A long meeting looks long. The red line is now.
-- **Settings:** the briefing time, your city, reminders, and notes for Lucy to read.
+- **Middle:** your day. Lucy's sentence first, then late tasks, today, and later. Click a circle
+  to finish a task. You have 5 seconds to undo it.
+- **Beside it:** today's calendar, drawn to scale. A long meeting looks long. The red line is now.
+- **Right:** Lucy. When she wants to change something, a card shows every value. Choose Approve,
+  Change or Don't do it.
+- **Left:** a week of your calendar, all tasks, the notes that Lucy can read, and settings.
+
+Why does a click on a circle need no approval? Approval is for changes that *the model* proposes,
+because it can be wrong. A click is your own decision already.
 
 New users get a briefing at 07:30 with the weather in Kuala Lumpur. In the terminal:
 `uv run lucy briefing`.
@@ -51,9 +56,11 @@ more than one line, or more than 200 characters.
 
 ## 4. The web page
 
-There is no framework: `app.js` is what the browser runs. Three things are worth a look:
+There is no framework: `app.js` is what the browser runs. Four things are worth a look:
 
 - **`run()`** sends a message with an `Idempotency-Key` and reads the stream of steps.
+- **`finish()`** waits 5 seconds before it tells the server about a finished task. So Undo needs no
+  code on the server.
 - **`addSlip()`** shows every value that you approve. The keyboard focus stays in the text box,
   so that a stray Enter cannot approve anything.
 - **`textContent`, never `innerHTML`.** A note or a web page could contain a script. As text it

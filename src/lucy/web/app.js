@@ -12,6 +12,7 @@ let thread = null; // the open conversation
 let working = false;
 const known = new Set(); // notices that were shown already
 let firstNotices = true;
+let today = ""; // the date on the server, for example 2026-12-23
 
 // ---------- talking to the server ----------
 
@@ -44,6 +45,7 @@ function showLogin(why = "") {
   $("login").hidden = false;
   $("login-problem").textContent = why;
   $("settings").close();
+  $("undo").hidden = true;
   $("login-form").username.focus();
 }
 
@@ -70,8 +72,8 @@ async function showThreads() {
   const list = await get("/threads");
   $("threads").replaceChildren(...list.map((t) => {
     const open = make("button", { className: "open", textContent: t.title, title: t.title });
-    if (t.name === thread) open.setAttribute("aria-current", "true");
-    open.addEventListener("click", () => openThread(t.name));
+    if (t.name === thread) { open.setAttribute("aria-current", "true"); title(t.title); }
+    open.addEventListener("click", () => { openThread(t.name); if (small.matches) view("chat"); });
     const remove = make("button", { className: "remove", textContent: "Delete" });
     remove.setAttribute("aria-label", `Delete conversation: ${t.title}`);
     remove.addEventListener("click", async () => {
@@ -97,6 +99,7 @@ function newThread() {
   if (working) return;
   thread = `web-${Date.now().toString(36)}`;
   say("");
+  title("Lucy");
   const examples = EXAMPLES.map((text) => {
     const button = make("button", { textContent: text });
     button.addEventListener("click", () => ask(text));
@@ -106,8 +109,8 @@ function newThread() {
     make("div", { className: "start" }, make("h2", { textContent: "What do you need?" }), make("ul", {}, ...examples)),
   );
   for (const b of $("threads").querySelectorAll("[aria-current]")) b.removeAttribute("aria-current");
-  view("chat");
 }
+const title = (text) => { $("chat-name").textContent = text; };
 
 async function openThread(name) {
   if (working) return;
@@ -118,7 +121,6 @@ async function openThread(name) {
     $("messages").replaceChildren();
     for (const m of messages) addMessage(m.from, m.text);
     if (approval) addSlip(approval);
-    view("chat");
     await showThreads();
   } catch (e) { say(e.message, true); }
 }
@@ -130,6 +132,7 @@ $("new").addEventListener("click", () => { newThread(); $("text").focus(); });
 function show(node) {
   $("messages").querySelector(".start")?.remove();
   $("messages").append(node);
+  $("waiting").hidden = !$("messages").querySelector(".slip");
   node.scrollIntoView({ block: "end" });
   return node;
 }
@@ -207,6 +210,7 @@ async function run(path, body) {
 
 async function ask(text) {
   if (working || !text.trim()) return;
+  if (small.matches) view("chat");
   const mine = addMessage("user", text);
   $("text").value = "";
   fit();
@@ -228,7 +232,7 @@ function fit() {
 }
 $("text").addEventListener("input", fit);
 
-// ---------- the order slip ----------
+// ---------- the approval ----------
 
 function addSlip(approval) {
   const slip = make("section", { className: "slip" });
@@ -238,16 +242,17 @@ function addSlip(approval) {
     const done = await run(`/threads/${thread}/approval`, body);
     if (done) {
       const word = { approve: "Approved", reject: "Not done", revise: `Change: ${feedback}` }[decision];
-      const said = make("div", { className: "said user", textContent: word });
+      const said = make("div", { className: "said user choice", textContent: word });
       slip.replaceWith(said);
+      $("waiting").hidden = !$("messages").querySelector(".slip");
     }
   };
   const yes = make("button", { className: "main", textContent: "Approve" });
   yes.addEventListener("click", () => decide("approve"));
   const no = make("button", { textContent: "Don't do it" });
   no.addEventListener("click", () => decide("reject"));
-  const change = make("button", { textContent: "Change something" });
-  const row = make("div", { className: "row" }, yes, no, change);
+  const change = make("button", { textContent: "Change" });
+  const row = make("div", { className: "row" }, yes, change, no);
   change.addEventListener("click", () => {
     const input = make("input", { required: true, maxLength: 1000, placeholder: "For example: make it 4pm" });
     input.setAttribute("aria-label", "What should be different?");
@@ -277,62 +282,214 @@ function readable(action) {
   return [make("strong", { textContent: nice(found[1]) }), ...values];
 }
 
-// ---------- today ----------
+// ---------- calendar ----------
 
+const small = matchMedia("(max-width: 820px)"); // a phone
 const minutes = (iso) => Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+const nice = (date, options) => new Date(`${date}T12:00`).toLocaleDateString("en-GB", options);
+const short = (date) => nice(date, { weekday: "short", day: "numeric", month: "short" });
+const plus = (date, days) => {
+  const d = new Date(`${date}T12:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+// The same title always has the same colour, so a weekly meeting is easy to find.
+const colour = (name) => {
+  let sum = 2166136261; // FNV-1a: it spreads similar words well
+  for (const c of name) sum = Math.imul(sum ^ c.codePointAt(0), 16777619) >>> 0;
+  return `c${(sum >>> 8) % 5}`;
+};
+// An event may begin yesterday or end tomorrow: only this day's part is drawn.
+const spans = (events, date) => events
+  .filter((e) => e.start < plus(date, 1) && e.end > `${date}T00:00`)
+  .map((e) => [e, e.start < date ? 0 : minutes(e.start), e.end.slice(0, 10) > date ? 1440 : minutes(e.end)]);
+const hours = (all, now) => [
+  Math.floor(Math.min(8 * 60, now, ...all.map((s) => s[1])) / 60),
+  Math.min(24, Math.max(20, Math.floor(now / 60) + 1, ...all.map((s) => Math.ceil(s[2] / 60)))),
+];
+
+function drawDay(ruler, parts, [first, last], { labels = false, now = null } = {}) {
+  ruler.replaceChildren();
+  for (let h = first; h < last; h++) {
+    ruler.append(make("div", { className: "hour", textContent: labels ? `${String(h).padStart(2, "0")}:00` : "" }));
+  }
+  const at = (m) => `calc(var(--hour) * ${(m - first * 60) / 60})`;
+  for (const [e, from, to] of parts) {
+    const time = `${e.start.slice(11)} to ${e.end.slice(11)}`;
+    const who = e.attendees ? `with ${e.attendees}` : "";
+    const box = make("div", { className: `event ${colour(e.title)}`, title: [time, e.title, who].filter(Boolean).join(", ") });
+    box.append(make("b", { textContent: e.title }), `${e.start.slice(11)}${who ? ` ${who}` : ""}`);
+    box.style.top = at(from);
+    box.style.height = `max(1.45rem, calc(var(--hour) * ${(to - from) / 60}))`;
+    ruler.append(box);
+  }
+  if (now !== null) {
+    const line = make("div", { className: "now" });
+    line.style.top = at(now);
+    ruler.append(line);
+  }
+}
+
+let firstDay = null; // the first day on the Calendar page
+
+async function showWeek() {
+  const days = small.matches ? 1 : 7;
+  if (!today) return;
+  firstDay ??= days === 1 ? today : plus(today, -((new Date(`${today}T12:00Z`).getUTCDay() + 6) % 7));
+  const from = firstDay;
+  const { now, events } = await get(`/calendar?start=${from}&days=${days}`);
+  if (from !== firstDay) return; // you went on while this was loading
+  const dates = Array.from({ length: days }, (_, i) => plus(from, i));
+  $("week-name").textContent = days === 1
+    ? short(from)
+    : `${nice(from, { day: "numeric", month: "short" })} to ${nice(dates.at(-1), { day: "numeric", month: "short", year: "numeric" })}`;
+  const parts = dates.map((d) => spans(events, d));
+  const range = hours(parts.flat(), dates.includes(today) ? minutes(now) : 12 * 60);
+  const labels = make("div", { className: "times ruler" });
+  drawDay(labels, [], range, { labels: true });
+  const heads = dates.map((d) => make("h3", { className: d === today ? "today" : "", textContent: days === 1 ? "" : nice(d, { weekday: "short", day: "numeric" }) }));
+  const columns = parts.map((p, i) => {
+    const column = make("div", { className: "ruler" });
+    drawDay(column, p, range, { now: dates[i] === today ? minutes(now) : null });
+    return column;
+  });
+  $("week").style.setProperty("--days", days);
+  $("week").replaceChildren(make("span"), ...heads, labels, ...columns);
+}
+function move(days) {
+  firstDay = days === null || !firstDay ? null : plus(firstDay, days * (small.matches ? 1 : 7));
+  showWeek().catch(wrong);
+}
+$("earlier").addEventListener("click", () => move(-1));
+$("this-week").addEventListener("click", () => move(null));
+$("later").addEventListener("click", () => move(1));
+small.addEventListener("change", () => { if (!$("app").hidden) { move(null); view($("app").dataset.view); } });
+
+// ---------- today and tasks ----------
 
 async function showToday() {
   const day = await get("/today");
-  const date = day.now.slice(0, 10);
-  $("day-name").textContent = new Date(`${date}T12:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  // An event may begin yesterday or end tomorrow: only today's part is drawn.
-  const spans = day.events.map((e) => [e, e.start < date ? 0 : minutes(e.start), e.end.slice(0, 10) > date ? 1440 : minutes(e.end)]);
-  const now = minutes(day.now);
-  const first = Math.floor(Math.min(8 * 60, now, ...spans.map((s) => s[1])) / 60);
-  const last = Math.ceil(Math.max(19 * 60, now, ...spans.map((s) => s[2])) / 60);
-  const ruler = $("ruler");
-  ruler.classList.toggle("empty", !spans.length);
-  ruler.replaceChildren();
-  for (let h = first; h < last; h++) {
-    ruler.append(make("div", { className: "hour" }, make("time", { textContent: `${String(h).padStart(2, "0")}:00` })));
-  }
-  const at = (m) => `calc(var(--hour) * ${(m - first * 60) / 60})`;
-  for (const [e, from, to] of spans) {
-    const box = make("div", { className: "event", textContent: `${e.start.slice(11)} ${e.title}`, title: `${e.start.slice(11)} to ${e.end.slice(11)}, ${e.title}` });
-    box.style.top = at(from);
-    box.style.height = `max(1.4rem, calc(var(--hour) * ${(to - from) / 60}))`;
-    ruler.append(box);
-  }
-  const line = make("div", { className: "now" });
-  line.style.top = at(now);
-  ruler.append(line);
+  today = day.now.slice(0, 10);
+  $("day-name").textContent = nice(today, { weekday: "long", day: "numeric", month: "long" });
+  const parts = spans(day.events, today);
+  drawDay($("ruler"), parts, hours(parts, minutes(day.now)), { labels: true, now: minutes(day.now) });
+  $("strip").replaceChildren(...parts.map(([e]) =>
+    make("div", { className: colour(e.title) }, make("b", { textContent: e.start.slice(11) }), e.title)));
+  const groups = grouped(day.tasks);
+  $("open-tasks").replaceChildren(...(groups.length ? groups
+    : [make("p", { className: "none", textContent: "No open tasks. Ask Lucy to add one." })]));
+}
 
-  const tasks = day.tasks.map((t) => {
-    const item = make("li", { textContent: t.title });
-    if (t.due) {
-      const late = t.due < date;
-      const nice = new Date(`${t.due}T12:00`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
-      const text = late ? `Late, was due ${nice}` : t.due === date ? "Due today" : `Due ${nice}`;
-      item.append(make("span", { className: `due${late ? " late" : ""}`, textContent: text }));
-    }
-    return item;
-  });
-  $("tasks").replaceChildren(...(tasks.length ? tasks : [make("li", { textContent: "No open tasks. Ask Lucy to add one." })]));
+const ticked = new Map(); // tasks that you ticked: id -> the timer that will tell the server
+
+function grouped(tasks) {
+  const open = tasks.filter((t) => !ticked.has(t.id));
+  const group = (name, some, className = "") => some.length
+    ? [make("div", { className: `group ${className}` }, make("h3", { textContent: name }), make("ul", { className: "list" }, ...some.map(taskLine)))]
+    : [];
+  return [
+    ...group("Late", open.filter((t) => t.due && t.due < today), "late"),
+    ...group("Today", open.filter((t) => t.due === today)),
+    ...group("Coming up", open.filter((t) => t.due > today)),
+    ...group("No date", open.filter((t) => !t.due)),
+  ];
+}
+
+function taskLine(task) {
+  const tick = make("button", { className: "tick", title: "Done" });
+  tick.setAttribute("aria-label", `Done: ${task.title}`);
+  tick.addEventListener("click", () => finish(task));
+  const line = make("li", {}, tick, make("span", { textContent: task.title }));
+  if (task.due && task.due !== today) line.append(make("span", { className: "when", textContent: short(task.due) }));
+  return line;
+}
+
+async function showTasks() {
+  const all = await get("/tasks?done=true");
+  const done = all.filter((t) => t.status === "done").sort((a, b) => (a.completed < b.completed ? 1 : -1)).slice(0, 20);
+  const parts = grouped(all.filter((t) => t.status === "open"));
+  if (!parts.length) parts.push(make("p", { className: "none", textContent: "No open tasks. Ask Lucy to add one." }));
+  if (done.length) {
+    parts.push(make("div", { className: "group done" }, make("h3", { textContent: "Done" }), make("ul", { className: "list" },
+      ...done.map((t) => make("li", {}, make("span", { textContent: t.title }), make("span", { className: "when", textContent: new Date(t.completed).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }) }))))));
+  }
+  $("all-tasks").replaceChildren(...parts);
+}
+
+// A tick can be a mistake. The server hears about it after 5 seconds, or when you leave.
+function finish(task) {
+  sendTicks(); // only the last one can be undone
+  ticked.set(task.id, setTimeout(sendTicks, 5000));
+  $("undo").firstElementChild.textContent = `Done: ${task.title}`;
+  $("undo").hidden = false;
+  redraw();
+}
+function sendTicks() {
+  for (const [id, timer] of ticked) {
+    if (timer === null) continue; // on its way
+    clearTimeout(timer);
+    ticked.set(id, null);
+    call("POST", `/tasks/${id}/done`, { keepalive: true })
+      .catch((e) => say(`${e.message} The task is still open.`, true))
+      .finally(() => { ticked.delete(id); redraw(); });
+  }
+  $("undo").hidden = true;
+}
+$("undo").querySelector("button").addEventListener("click", () => {
+  for (const [id, timer] of ticked) if (timer !== null) { clearTimeout(timer); ticked.delete(id); }
+  $("undo").hidden = true;
+  redraw();
+});
+addEventListener("pagehide", sendTicks);
+
+// ---------- notes ----------
+
+async function showNotes() {
+  const files = await get("/notes");
+  $("note-list").replaceChildren(...(files.length ? files.map((name) => {
+    const remove = make("button", { textContent: "Delete" });
+    remove.setAttribute("aria-label", `Delete note: ${name}`);
+    remove.addEventListener("click", async () => {
+      if (!confirm(`Delete the note “${name}”? This cannot be undone.`)) return;
+      try {
+        await call("DELETE", `/notes/${encodeURIComponent(name)}`);
+        await showNotes();
+      } catch (e) { $("note-status").textContent = e.message; }
+    });
+    return make("li", {}, make("span", { textContent: name }), remove);
+  }) : [make("li", { className: "none", textContent: "No notes yet." })]));
 }
 
 // ---------- what Lucy sends by herself ----------
 
+// The first paragraph of a briefing is Lucy's own sentence, if it is not a list. The rest is on
+// the page already, except for the weather.
+function lead(text) {
+  const [, ...blocks] = text.split("\n\n");
+  const list = (b) => b.includes("\n- ");
+  const parts = [];
+  if (blocks.length && !list(blocks[0])) parts.push(make("p", { className: "line", textContent: blocks[0] }));
+  const weather = blocks.find((b) => b.startsWith("Weather in ") && list(b));
+  if (weather) parts.push(make("p", { textContent: weather.replace("\n- ", ": ") }));
+  const all = make("details", {}, make("summary", { textContent: "Read the whole briefing" }), make("p", { textContent: blocks.join("\n\n") }));
+  return [...parts, all];
+}
+
+let drawn = "";
 async function showNotices() {
-  const all = (await get("/notices")).slice(0, 5);
+  const sameDay = (n) => new Date(n.created * 1000).toDateString() === new Date().toDateString();
+  const all = (await get("/notices")).filter(sameDay);
   const fresh = all.filter((n) => !known.has(n.id));
-  if (!fresh.length) return;
-  $("notices").replaceChildren(...all.map((n, i) => {
-    const [head, ...rest] = n.text.split("\n");
-    if (!rest.length) return make("div", { className: `notice${n.seen ? "" : " new"}`, textContent: head });
-    const box = make("details", { className: `notice${n.seen ? "" : " new"}`, open: i === 0 && !n.seen });
-    box.append(make("summary", { textContent: `Briefing, ${head}` }), make("p", { textContent: rest.join("\n").trim() }));
-    return box;
-  }));
+  const key = all.map((n) => n.id).join();
+  if (key !== drawn) { // otherwise an open briefing would close every 30 seconds
+    drawn = key;
+    const briefing = all.find((n) => n.kind === "briefing");
+    const nudges = all.filter((n) => n.kind !== "briefing").slice(0, 3);
+    $("lead").replaceChildren(
+      ...(briefing ? lead(briefing.text) : []),
+      ...nudges.map((n) => make("p", { className: "nudge", textContent: n.text })),
+    );
+  }
   for (const n of fresh) {
     known.add(n.id);
     if (!firstNotices && !n.seen && "Notification" in window && Notification.permission === "granted") {
@@ -366,10 +523,15 @@ async function jobDone(id) {
   throw new Problem(0, "This takes longer than usual. It will appear when it is ready.");
 }
 
-function refresh() {
-  return Promise.all([showThreads(), showToday(), showNotices()]).catch((e) => { if (e.status !== 401) say(e.message, true); });
+const wrong = (e) => { if (e.status !== 401) say(e.message, true); };
+const PAGES = { calendar: showWeek, tasks: showTasks, notes: showNotes };
+async function shown() { // today first: the other pages need its date
+  await showToday();
+  await Promise.all([showNotices(), PAGES[$("app").dataset.view]?.()]);
 }
-const quiet = () => { if (!$("app").hidden) Promise.all([showToday(), showNotices()]).catch(() => {}); };
+const redraw = () => shown().catch(wrong);
+const refresh = () => Promise.all([showThreads(), shown()]).catch(wrong);
+const quiet = () => { if (!$("app").hidden) shown().catch(() => {}); };
 setInterval(quiet, 30_000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) quiet(); });
 
@@ -395,7 +557,7 @@ async function openSettings() {
     $("telegram-button").textContent = p.telegram.linked ? "Unlink Telegram" : "Link Telegram";
     $("telegram-button").dataset.linked = p.telegram.linked ? "yes" : "";
     $("allow").hidden = !("Notification" in window) || Notification.permission !== "default";
-    $("settings-problem").textContent = $("note-status").textContent = "";
+    $("settings-problem").textContent = "";
     if (!$("settings").open) $("settings").showModal();
   } catch (e) { say(e.message, true); }
 }
@@ -424,6 +586,7 @@ $("note").addEventListener("change", async () => {
     const body = new FormData();
     body.append("content", file);
     const { job } = await (await call("PUT", `/notes/${encodeURIComponent(file.name)}`, { body })).json();
+    await showNotes();
     await jobDone(job);
     status.textContent = `Lucy can use ${file.name} now.`;
   } catch (e) { status.textContent = e.message; }
@@ -441,13 +604,21 @@ $("telegram-button").addEventListener("click", async () => {
   } catch (e) { $("settings-problem").textContent = e.message; }
 });
 
-// ---------- small screens show one part at a time ----------
+// ---------- pages ----------
 
 function view(name) {
   $("app").dataset.view = name;
-  for (const b of document.querySelectorAll("[data-show]")) b.setAttribute("aria-pressed", b.dataset.show === name);
+  for (const b of document.querySelectorAll("button[data-view]")) {
+    // On a phone, Tasks and Notes are behind "More".
+    const mine = b.dataset.view === name || (b.dataset.view === "more" && ["tasks", "notes"].includes(name));
+    if (mine) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  }
+  if (name === "chat") $("messages").scrollTop = $("messages").scrollHeight;
+  if (today) PAGES[name]?.().catch(wrong);
 }
-for (const b of document.querySelectorAll("[data-show]")) b.addEventListener("click", () => view(b.dataset.show));
+for (const b of document.querySelectorAll("button[data-view]")) b.addEventListener("click", () => view(b.dataset.view));
+$("waiting").addEventListener("click", () => view("chat"));
 
 // ---------- start ----------
 
@@ -455,6 +626,7 @@ async function start() {
   const list = await get("/threads");
   $("login").hidden = true;
   $("app").hidden = false;
+  view("today");
   if (list.length) await openThread(list[0].name);
   else newThread();
   await refresh();

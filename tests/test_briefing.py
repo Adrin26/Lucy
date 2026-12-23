@@ -232,6 +232,20 @@ def test_today(server, clock):
     assert server.call("GET", "/today", user="ben").json()["events"] == []
 
 
+def test_calendar(server, clock):
+    fill(server.settings, server.service.db)
+
+    def titles(query, user="ana"):
+        found = server.call("GET", f"/calendar?{query}", user=user).json()["events"]
+        return [e["title"] for e in found]
+
+    assert titles("start=2026-12-21") == ["Dentist", "Tomorrow's call"]
+    assert titles("start=2026-12-24&days=1") == ["Tomorrow's call"]
+    assert titles("start=2026-12-21", user="ben") == []
+    for bad in ("", "start=x", "start=2026-12-21&days=32", "start=9999-12-31"):
+        assert server.call("GET", f"/calendar?{bad}").status_code == 422
+
+
 # ---------- Telegram ----------
 
 

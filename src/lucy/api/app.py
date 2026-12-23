@@ -7,6 +7,9 @@
     POST /threads/{name}/approval     {"id", "decision", "feedback", "stream"}
     GET  /threads, /threads/{name}    DELETE /threads/{name}
     GET  /tasks, /memories, /usage    DELETE /memories/{id}
+    POST /tasks/{id}/done
+    GET  /calendar?start=&days=
+    GET  /notes
     PUT  /notes/{file}                DELETE /notes/{file}   -> a background job
     GET  /jobs/{id}
     GET  /today, /notices             POST /notices/seen, /briefing
@@ -30,7 +33,7 @@ from datetime import date
 from pathlib import Path as FilePath
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, Header, Path, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, Header, Path, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
@@ -273,6 +276,20 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
             due = {t.id for t in mine.tasks.reminders_due(today)}
         return [vars(t) | {"remind_now": t.id in due} for t in found]
 
+    @app.post("/tasks/{task}/done", status_code=204)
+    def finish_task(lucy: Lucy, who: User, task: int) -> None:
+        if not lucy.finish_task(who, task):
+            raise Problem(404, "not_found", "This task does not exist any more.")
+
+    @app.get("/calendar")
+    def calendar(
+        lucy: Lucy,
+        who: User,
+        start: Annotated[date, Query(ge=date(1970, 1, 1), le=date(9000, 1, 1))],
+        days: Annotated[int, Query(ge=1, le=31)] = 7,
+    ):
+        return lucy.calendar(who, start, days)
+
     @app.get("/memories")
     def memories(lucy: Lucy, who: User):
         with lucy.lucys.use(who) as mine:
@@ -337,6 +354,12 @@ def create_app(settings: Settings, **service_options) -> FastAPI:
             kinds = ", ".join(sorted(SUPPORTED))
             raise Problem(422, "bad_file", f"Use a simple file name that ends in {kinds}.")
         return notes_folder(settings, who) / name
+
+    @app.get("/notes")
+    def list_notes(who: User) -> list[str]:
+        folder = notes_folder(settings, who)
+        found = folder.iterdir() if folder.is_dir() else []
+        return sorted(f.name for f in found if f.suffix.lower() in SUPPORTED)
 
     @app.put("/notes/{file}", status_code=202)
     def add_note(lucy: Lucy, who: User, file: str, content: UploadFile):
