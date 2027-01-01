@@ -6,11 +6,11 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "dateparser>=1.5.1",
-    "ddgs>=9.16.1",
-    "fastapi>=0.168.4",
+    "ddgs>=9.16.2",
+    "fastapi>=0.170.1",
     "httpx>=0.29.0",
-    "langchain>=1.7.0",
-    "langchain-core>=1.9.5",
+    "langchain>=1.7.1",
+    "langchain-core>=1.9.7",
     "langchain-mcp-adapters>=0.3.2",
     "langchain-ollama>=1.2.0",
     "langchain-qdrant>=1.2.0",
@@ -19,16 +19,16 @@ dependencies = [
     "langgraph-checkpoint-sqlite>=3.2.0",
     "mcp>=1.30.0",
     "ollama>=0.6.5",
-    "psycopg[binary,pool]>=3.3.10",
+    "psycopg[binary,pool]>=3.3.11",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
     "pyjwt>=2.15.1",
-    "pypdf>=7.4.0",
-    "python-multipart>=0.0.36",
+    "pypdf>=7.4.2",
+    "python-multipart>=0.0.37",
     "qdrant-client>=1.15.1",
     "rank-bm25>=0.2.2",
     "redis>=8.2.1",
-    "sse-starlette>=4.0.1",
+    "sse-starlette>=5.0.0",
     "tzdata>=2026.6",
     "uvicorn>=0.58.0",
 ]
@@ -39,7 +39,7 @@ lucy = "lucy.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8",
-    "ruff>=0.6",
+    "ruff>=0.17.8",
     "pre-commit>=3.8",
 ]
 
